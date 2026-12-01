@@ -1962,6 +1962,13 @@ networks:
               <UI key="8">n8n</UI>,
               "WebSockets and Pass answers straight through for its editor, 16 MB payloads, 1 h wait",
             ],
+            [
+              <UI key="m">API mirror</UI>,
+              <>
+                Public AI APIs under their own paths (see{" "}
+                <See guide="reverse-proxy" section="api-mirror" />)
+              </>,
+            ],
           ]}
         />
         <P>
@@ -1971,6 +1978,78 @@ networks:
           names are kept): fill those in and save. The copy is saved as a new
           site; the original doesn't change.
         </P>
+      </>
+    ),
+  },
+  {
+    id: "api-mirror",
+    title: "An API mirror",
+    body: (
+      <>
+        <P>
+          A mirror passes requests for a public API on through your own domain:{" "}
+          <C>https://example.com/openai/v1/chat/completions</C> goes to{" "}
+          <C>https://api.openai.com/v1/chat/completions</C> exactly as sent,
+          body, headers and key included. Useful when the API can't be reached
+          from where your apps run but your proxy's server can reach it.
+        </P>
+        <Steps>
+          <li>
+            Add a proxy host with your domain and press{" "}
+            <UI>Start from › API mirror</UI>.
+          </li>
+          <li>
+            Under <UI>APIs to pass on</UI>, press the APIs you want (OpenAI,
+            Anthropic, Gemini, OpenRouter, Groq, Mistral, DeepSeek, xAI). Each
+            becomes a row in <UI>Routing</UI>: its path, the API's address and{" "}
+            <UI>Drop the path</UI>.
+          </li>
+          <li>Save, then get a certificate on the HTTPS tab.</li>
+          <li>
+            Copy each <UI>Base URL for your clients</UI> into your app's
+            settings.
+          </li>
+        </Steps>
+        <Example title="OpenAI's Python client">
+          <Code>{`OpenAI(base_url="https://example.com/openai/v1", api_key="sk-...")`}</Code>
+        </Example>
+        <Table
+          head={["Setting", "Why"]}
+          rows={[
+            [
+              <UI key="b">Pass answers straight through</UI>,
+              "Streamed answers (stream: true) reach the caller word by word",
+            ],
+            [
+              <UI key="h">The API's own name sent</UI>,
+              "The API sees its own host name; with the site's name it would refuse the request",
+            ],
+            [
+              <UI key="v">Certificate checked</UI>,
+              "Keys travel through: the API's certificate is checked so nobody can sit in between",
+            ],
+            [
+              "10 min wait, 100 MB bodies",
+              "Slow models, audio and file uploads",
+            ],
+            [
+              <C key="r">/</C>,
+              <>
+                answers <C>API mirror</C>; other unknown paths go to the site's
+                address (the first API)
+              </>,
+            ],
+          ]}
+        />
+        <Warn>
+          Anyone who knows the address can use your mirror (with their own key,
+          on your server's bandwidth). Limit it to your addresses on the
+          Security tab, or set a rate limit.
+        </Warn>
+        <Tip>
+          The proxy's server must be in a place the API doesn't block, or the
+          API answers 403 through the mirror too.
+        </Tip>
       </>
     ),
   },

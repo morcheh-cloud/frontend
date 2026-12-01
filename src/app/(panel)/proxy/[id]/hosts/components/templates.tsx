@@ -4,6 +4,7 @@ import { Check } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
+import { MirrorProviders, mirrorPatch } from "./api-mirror"
 import { type Draft, freshPath } from "./draft"
 
 // Settings that suit a well-known app behind the proxy. Only what the app
@@ -90,6 +91,13 @@ export const templates: Template[] = [
       timeout: "3600",
     }),
   },
+  {
+    key: "api-mirror",
+    name: "API mirror",
+    upstream: "https://api.openai.com",
+    note: "Public APIs (OpenAI, Anthropic…) passed on under their own paths, the path taken off before sending, answers streamed as they come, the APIs' certificates checked, 10 min wait.",
+    patch: mirrorPatch,
+  },
 ]
 
 // A row of app buttons on a new proxy site.
@@ -135,10 +143,13 @@ export function TemplatePicker({
       </div>
       {chosen && (
         <p className="text-caption text-muted-foreground">
-          {chosen.note} Check the address: it's where {chosen.name} usually
-          listens.
+          {chosen.note}{" "}
+          {chosen.key === "api-mirror"
+            ? "Unknown paths go to the address below."
+            : `Check the address: it's where ${chosen.name} usually listens.`}
         </p>
       )}
+      {picked === "api-mirror" && <MirrorProviders draft={draft} set={set} />}
     </div>
   )
 }
