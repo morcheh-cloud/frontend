@@ -26,7 +26,7 @@ import {
   useState,
 } from "react"
 import { toast } from "sonner"
-
+import type { Level } from "@/components/auth/level"
 import { ResponsiveDialog } from "@/components/responsive-dialog"
 import { useTheme } from "@/components/theme"
 import { Button } from "@/components/ui/button"
@@ -38,6 +38,7 @@ import {
 } from "@/components/ui/tooltip"
 import { useOpen } from "@/hooks/useOpen"
 import { api } from "@/lib/api"
+import type { PVEGuest } from "@/lib/services"
 import { cn } from "@/lib/utils"
 import { Empty, Segmented } from "../../../../servers/[id]/components/parts"
 import { Key } from "../../../../servers/[id]/terminal/components/terminal-mobile"
@@ -64,7 +65,24 @@ type Handle = {
 }
 
 export function ConsoleTab() {
-  const { guest: g, phone, can } = useGuestPage()
+  const { guest, phone, can } = useGuestPage()
+  return <ConsoleView guest={guest} phone={phone} can={can} />
+}
+
+// The console of any machine: Proxmox's VNC / serial / shell, or a vSphere
+// machine's screen (WebMKS, VNC underneath).
+export function ConsoleView({
+  guest: g,
+  phone,
+  can,
+}: {
+  guest: PVEGuest & {
+    config?: Record<string, string>
+    qmp_status?: string
+  }
+  phone: boolean
+  can: (min: Level) => boolean
+}) {
   const a = useVmActions()
   const serial = Object.keys(g.config ?? {}).find((k) => /^serial\d$/.test(k))
   const modes: { value: Mode; label: ReactNode }[] =
@@ -172,8 +190,12 @@ export function ConsoleTab() {
           />
         ) : (
           <span className="flex items-center gap-2 text-body-sm font-medium">
-            <SquareTerminal className="size-4 text-muted-foreground" />
-            Shell
+            {mode === "screen" ? (
+              <Monitor className="size-4 text-muted-foreground" />
+            ) : (
+              <SquareTerminal className="size-4 text-muted-foreground" />
+            )}
+            {mode === "screen" ? "Screen" : "Shell"}
           </span>
         )}
         <StatusText status={status} />
@@ -194,6 +216,7 @@ export function ConsoleTab() {
             key={`vnc-${nonce}`}
             cluster={g.cluster_id}
             vmid={g.vmid}
+            vsphere={g.kind === "vmware"}
             handle={handle}
             onStatus={setStatus}
           />
@@ -348,11 +371,13 @@ function keysymOf(ch: string) {
 function VncScreen({
   cluster,
   vmid,
+  vsphere,
   handle,
   onStatus,
 }: {
   cluster: string
   vmid: number
+  vsphere?: boolean
   handle: React.RefObject<Handle | null>
   onStatus: (s: Status) => void
 }) {
@@ -368,7 +393,11 @@ function VncScreen({
     void (async () => {
       try {
         const [c, mod] = await Promise.all([
-          api.virtualMachines.openPveConsole(cluster, vmid, { mode: "vnc" }),
+          vsphere
+            ? api.virtualMachines.openVsphereConsole(cluster, vmid)
+            : api.virtualMachines.openPveConsole(cluster, vmid, {
+                mode: "vnc",
+              }),
           import("@novnc/novnc"),
         ])
         if (disposed) return
@@ -393,7 +422,11 @@ function VncScreen({
           if (!disposed)
             report({
               state: "error",
-              message: reason || "Proxmox refused the console's password.",
+              message:
+                reason ||
+                (vsphere
+                  ? "The host refused the console's ticket."
+                  : "Proxmox refused the console's password."),
             })
         })
         screen.addEventListener("disconnect", (e) => {
@@ -431,7 +464,7 @@ function VncScreen({
         rfb?.disconnect()
       } catch {}
     }
-  }, [cluster, vmid, handle])
+  }, [cluster, vmid, vsphere, handle])
 
   return <div ref={host} className="absolute inset-0" />
 }

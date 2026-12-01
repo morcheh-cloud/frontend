@@ -944,7 +944,7 @@ function ChoiceCard({
 export function LinkDialog({ open, onOpenChange, guest, onDone }: LayerProps) {
   const [q, setQ] = useState(guest.name)
   const servers = useServers({ q: q.trim() || undefined, limit: 8 })
-  const link = useLinkServer(guest.cluster_id, guest.vmid)
+  const link = useLinkServer(guest.cluster_id, guest.vmid, guest.kind)
   const ips = guest.ips
 
   const pick = (id: string, name: string) =>

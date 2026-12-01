@@ -129,7 +129,12 @@ const families: {
     icon: Database,
     order: databaseMetricOrder,
   },
-  { value: "pve", label: "Proxmox", icon: MonitorCog, order: pveMetricOrder },
+  {
+    value: "pve",
+    label: "Virtual machines",
+    icon: MonitorCog,
+    order: pveMetricOrder,
+  },
   { value: "tunnel", label: "Tunnels", icon: Cable, order: tunnelMetricOrder },
 ]
 
@@ -393,7 +398,7 @@ function Editor({
     <>
       <Section
         title="What to watch"
-        hint="What the rule checks. Each kind covers its own things: servers, containers, databases or Proxmox clusters."
+        hint="What the rule checks. Each kind covers its own things: servers, containers, databases or virtual machine platforms (Proxmox, vSphere)."
         phone={phone}
       >
         <fieldset
@@ -621,7 +626,7 @@ function Editor({
           family === "tunnel"
             ? "Which tunnels it watches."
             : family === "pve"
-              ? "Which Proxmox clusters it watches."
+              ? "Which Proxmox clusters and vCenters it watches."
               : family === "database"
                 ? "Which databases it watches."
                 : "Which servers it watches. Every server and By tag take in ones added later."
@@ -1373,7 +1378,7 @@ function DatabaseScope({
       />
       {all ? (
         <p className="text-caption text-muted-foreground">
-          Every {kind === "cluster" ? "Proxmox cluster" : "database"} in{" "}
+          Every {kind === "cluster" ? "VM platform" : "database"} in{" "}
           {workspaceName ?? "this workspace"}, including ones added later.
           {kind === "cluster" ? "" : " Paused ones are skipped."}
         </p>
@@ -1480,7 +1485,7 @@ function Preview({
     return (
       <Callout icon={<Info />}>
         {isPveMetric(metric)
-          ? "It covers no Proxmox cluster yet. Add one under Virtual machines, or tick some."
+          ? "It covers no Proxmox cluster or vCenter yet. Add one under Virtual machines, or tick some."
           : isDatabaseMetric(metric)
             ? "It covers no database yet. Add one under Databases, or tick some."
             : "It covers no server yet. Pick servers, or a tag some servers have."}

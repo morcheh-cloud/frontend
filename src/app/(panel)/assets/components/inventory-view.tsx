@@ -6,6 +6,7 @@ import {
   Download,
   Ellipsis,
   LayoutGrid,
+  ListChecks,
   ListFilter,
   NotebookPen,
   PackageSearch,
@@ -13,6 +14,7 @@ import {
   Rows3,
   SlidersHorizontal,
   Upload,
+  UserRound,
   X,
 } from "lucide-react"
 import Link from "next/link"
@@ -128,6 +130,8 @@ function Inventory({ phone }: { phone: boolean }) {
     "table",
   ] as const)
   const [selected, setSelected] = useState<string[]>([])
+  // Phones pick in a mode of their own (a tap otherwise opens the asset).
+  const [picking, setPicking] = useState(false)
   const [addOpen, setAddOpen] = useOpen("asset-add-sheet")
   const [filterOpen, setFilterOpen] = useOpen("asset-filter-sheet")
 
@@ -148,6 +152,14 @@ function Inventory({ phone }: { phone: boolean }) {
     setSelected((s) =>
       s.includes(id) ? s.filter((x) => x !== id) : [...s, id],
     )
+  const allShown =
+    shown.length > 0 && shown.every((x) => selected.includes(x.id))
+  const selectShown = () =>
+    setSelected((s) => [...new Set([...s, ...shown.map((x) => x.id)])])
+  const done = () => {
+    setSelected([])
+    setPicking(false)
+  }
 
   const addButton = can.edit && (
     <AddMenu phone={phone} onPhone={() => setAddOpen(true)} />
@@ -189,6 +201,18 @@ function Inventory({ phone }: { phone: boolean }) {
           >
             <SlidersHorizontal className="size-5" />
           </Button>
+          {can.edit && (
+            <Button
+              variant="outline"
+              size="icon-lg"
+              aria-label={picking ? "Stop selecting" : "Select assets"}
+              aria-pressed={picking}
+              onClick={() => (picking ? done() : setPicking(true))}
+              className={cn(picking && "border-brand text-brand")}
+            >
+              <ListChecks className="size-5" />
+            </Button>
+          )}
         </div>
       ) : (
         <div className="flex flex-wrap items-center gap-2">
@@ -223,6 +247,15 @@ function Inventory({ phone }: { phone: boolean }) {
               ? `${all.length} assets`
               : `${shown.length} of ${all.length}`}
           </span>
+          {can.edit && shown.length > 1 && !allShown && (
+            <button
+              type="button"
+              onClick={selectShown}
+              className="text-caption text-brand hover:underline"
+            >
+              Select {filtered ? "these" : "all"} {shown.length}
+            </button>
+          )}
           <div className="ms-auto flex items-center gap-2">
             <SortMenu />
             <div className="flex rounded-lg bg-muted p-0.5">
@@ -326,7 +359,12 @@ function Inventory({ phone }: { phone: boolean }) {
           }
         />
       ) : phone ? (
-        <PhoneList items={shown} />
+        <PhoneList
+          items={shown}
+          picking={picking}
+          selected={selected}
+          toggle={toggle}
+        />
       ) : view === "table" ? (
         <AssetTable
           items={shown}
@@ -349,9 +387,19 @@ function Inventory({ phone }: { phone: boolean }) {
           <span className="text-body-sm font-medium">
             {selected.length} selected
           </span>
+          {!allShown && shown.length > selected.length && (
+            <Button size="sm" variant="ghost" onClick={selectShown}>
+              Select all {shown.length}
+            </Button>
+          )}
+          <Button size="sm" onClick={() => a.setOwner(selected, done)}>
+            <UserRound />
+            Set owner…
+          </Button>
           <Button
             size="sm"
-            onClick={() => a.bulk(selected, () => setSelected([]))}
+            variant="outline"
+            onClick={() => a.bulk(selected, done)}
           >
             Change…
           </Button>
@@ -369,6 +417,36 @@ function Inventory({ phone }: { phone: boolean }) {
           </Button>
           <Button size="sm" variant="ghost" onClick={() => setSelected([])}>
             Clear
+          </Button>
+        </div>
+      )}
+
+      {phone && picking && (
+        <div className="sticky bottom-[calc(--spacing(16)+env(safe-area-inset-bottom))] z-10 flex items-center gap-2 border-t border-border bg-background/95 px-4 py-2.5 backdrop-blur-md">
+          <button
+            type="button"
+            onClick={() => (allShown ? setSelected([]) : selectShown())}
+            className="min-h-11 text-body-sm font-medium text-brand"
+          >
+            {allShown ? "None" : "All"}
+          </button>
+          <span className="min-w-0 flex-1 truncate text-center text-body-sm text-muted-foreground">
+            {selected.length} selected
+          </span>
+          <Button
+            variant="outline"
+            className="h-11"
+            disabled={selected.length === 0}
+            onClick={() => a.bulk(selected, done)}
+          >
+            Change
+          </Button>
+          <Button
+            className="h-11"
+            disabled={selected.length === 0}
+            onClick={() => a.setOwner(selected, done)}
+          >
+            Owner
           </Button>
         </div>
       )}
@@ -451,7 +529,10 @@ function KindStrip({ items, phone }: { items: Asset[]; phone: boolean }) {
   }
   return (
     <div
-      className={cn("no-scrollbar flex gap-2 overflow-x-auto", phone && "px-4")}
+      className={cn(
+        "no-scrollbar flex gap-2 overflow-x-auto [contain:inline-size]",
+        phone && "px-4",
+      )}
     >
       {tile(
         "",
@@ -1053,42 +1134,76 @@ function AssetTable({
   )
 }
 
-function PhoneList({ items }: { items: Asset[] }) {
+function PhoneList({
+  items,
+  picking,
+  selected,
+  toggle,
+}: {
+  items: Asset[]
+  picking: boolean
+  selected: string[]
+  toggle: (id: string) => void
+}) {
   return (
     <ul className="divide-y divide-border border-y border-border">
       {items.map((a) => {
         const issues = issuesOf(a)
+        const sel = selected.includes(a.id)
+        const rowClass =
+          "flex min-h-16 w-full items-center gap-3 px-4 py-2.5 text-start active:bg-muted"
+        const body = (
+          <>
+            {picking && (
+              <Checkbox
+                checked={sel}
+                tabIndex={-1}
+                aria-hidden
+                className="pointer-events-none"
+              />
+            )}
+            <AssetIcon asset={a} />
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-body font-medium">
+                {a.name}
+              </span>
+              <span className="block truncate text-caption text-muted-foreground">
+                {[
+                  a.category || kindOf(a.kind).label,
+                  a.owner.user_name || a.owner.group_name || "No owner",
+                ].join(" · ")}
+              </span>
+            </span>
+            <span className="flex shrink-0 flex-col items-end gap-1">
+              <NextDate asset={a} />
+              {issues[0] && (
+                <Pill
+                  tone={
+                    issueMeta[issues[0]].severity === 2 ? "danger" : "warning"
+                  }
+                >
+                  {issueMeta[issues[0]].label}
+                </Pill>
+              )}
+            </span>
+          </>
+        )
         return (
-          <li key={a.id}>
-            <Link
-              href={assetHref(a.id)}
-              className="flex min-h-16 items-center gap-3 px-4 py-2.5 active:bg-muted"
-            >
-              <AssetIcon asset={a} />
-              <span className="min-w-0 flex-1">
-                <span className="block truncate text-body font-medium">
-                  {a.name}
-                </span>
-                <span className="block truncate text-caption text-muted-foreground">
-                  {[
-                    a.category || kindOf(a.kind).label,
-                    a.owner.user_name || a.owner.group_name || "No owner",
-                  ].join(" · ")}
-                </span>
-              </span>
-              <span className="flex shrink-0 flex-col items-end gap-1">
-                <NextDate asset={a} />
-                {issues[0] && (
-                  <Pill
-                    tone={
-                      issueMeta[issues[0]].severity === 2 ? "danger" : "warning"
-                    }
-                  >
-                    {issueMeta[issues[0]].label}
-                  </Pill>
-                )}
-              </span>
-            </Link>
+          <li key={a.id} className={cn(sel && "bg-brand-soft/40")}>
+            {picking ? (
+              <button
+                type="button"
+                aria-pressed={sel}
+                onClick={() => toggle(a.id)}
+                className={rowClass}
+              >
+                {body}
+              </button>
+            ) : (
+              <Link href={assetHref(a.id)} className={rowClass}>
+                {body}
+              </Link>
+            )}
           </li>
         )
       })}

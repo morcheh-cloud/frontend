@@ -27,10 +27,11 @@ export const assets: GuideSection[] = [
         </P>
         <List>
           <li>
-            <UI>Managed by Morche</UI>: every server, Proxmox cluster, cloud
-            account, database, storage, compose project, installed application,
-            web service, DNS server, reverse proxy and site shows up by itself
-            and stays in step. You only add the owner, criticality and so on.
+            <UI>Managed by Morche</UI>: every server, Proxmox cluster or vCenter
+            and each of their virtual machines, cloud account, database,
+            storage, compose project, installed application, web service, DNS
+            server, reverse proxy and site shows up by itself and stays in step.
+            You only add the owner, criticality and so on.
           </li>
           <li>
             <UI>Entered by hand</UI>: hardware (laptops, rack servers, switches,
@@ -121,17 +122,30 @@ export const assets: GuideSection[] = [
         <P>
           Setting owners one by one gets old fast. <UI>Owners</UI> › Owner rules
           give an owner to every asset that has none of its own: match by kind,
-          tag (a server's own tags count), environment or name (<UI>db-*</UI>).
-          The first rule that matches wins; each rule shows how many assets it
-          takes, and the page says how many still end up with nobody.
+          tag (a server's own tags count, and so does a VM's vSphere folder or
+          Proxmox pool), environment or name (<UI>db-*</UI>). The first rule
+          that matches wins; each rule shows how many assets it takes, and the
+          page says how many still end up with nobody.
         </P>
         <Example title="Common rules">
           <List>
             <li>Kinds: Databases → owner: the DBA group.</li>
             <li>Tag payments → owner: the payments team, deputy: its lead.</li>
             <li>Kinds: Hardware → owner: IT support.</li>
+            <li>
+              Kinds: Managed VMs, tag DevOps (the vSphere folder) → owner: the
+              DevOps team.
+            </li>
           </List>
         </Example>
+        <P>
+          To give many assets one owner by hand: filter or search the Inventory
+          (a VM's folder, host, OS and addresses are searchable),{" "}
+          <UI>Select these N</UI>, then <UI>Set owner…</UI>. On a phone, tap the
+          select button beside Filters, then <UI>All</UI> and <UI>Owner</UI>. An
+          owner set this way wins over the rules; set <UI>Nobody</UI> to hand
+          the assets back to the rules.
+        </P>
         <P>
           When an owner's account is blocked, their assets show{" "}
           <UI>Owner left</UI> on <UI>Coverage</UI>: give them to someone else in
@@ -293,7 +307,11 @@ export const assets: GuideSection[] = [
             Databases listening on a server (or in a container) that nobody
             added to Databases.
           </li>
-          <li>Proxmox machines and cloud servers that aren't panel servers.</li>
+          <li>
+            Virtual machines and cloud servers that aren't panel servers (the
+            machines are in the inventory already: this offers to add them as
+            servers).
+          </li>
           <li>Primary DNS zones not listed as domain assets.</li>
         </List>
         <P>For each finding you choose:</P>
@@ -331,9 +349,10 @@ export const assets: GuideSection[] = [
         <P>
           Morche links what it sees: a database runs on a server, a site runs on
           a proxy and depends on the server it forwards to, a database backs up
-          to a storage, a server runs on a Proxmox cluster. Add your own from an
-          asset's <UI>Relations</UI> tab (runs on, uses, depends on, part of,
-          licensed for…).
+          to a storage, a server runs on its virtual machine, which runs on its
+          Proxmox cluster or vCenter. Add your own from an asset's{" "}
+          <UI>Relations</UI> tab (runs on, uses, depends on, part of, licensed
+          for…).
         </P>
         <P>
           The tab shows what the asset relies on, what relies on it, and{" "}

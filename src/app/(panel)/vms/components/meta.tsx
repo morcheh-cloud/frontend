@@ -56,13 +56,63 @@ export function StatusDot({
   )
 }
 
+// A vSphere login is a user and password, not a token.
+export const clusterStatusLabel = (c: Pick<PVECluster, "status" | "kind">) =>
+  c.status === "auth_failed" && c.kind === "vsphere"
+    ? "Login refused"
+    : clusterStatusMeta[c.status].label
+
+export const isVSphere = (c?: Pick<PVECluster, "kind"> | null) =>
+  c?.kind === "vsphere"
+
+// What a platform calls its hosts.
+export const nodeNoun = (c?: Pick<PVECluster, "kind"> | null) =>
+  isVSphere(c) ? "host" : "node"
+
+// "VMware vCenter Server 7.0.3 build-24927011" → "vCenter Server 7.0.3".
+export const versionLabel = (c: Pick<PVECluster, "kind" | "version">) =>
+  isVSphere(c)
+    ? c.version.replace(/^VMware\s+/, "").replace(/\s+build-\S+.*$/, "")
+    : c.version
+
+// "esxi3.datacenter.example" → "esxi3", for tight spots (an IP stays whole).
+export const shortHost = (name: string) =>
+  /^[\d.]+$/.test(name) || name.includes(":") ? name : name.split(".")[0]
+
+export const platformLabel = (c?: Pick<PVECluster, "kind"> | null) =>
+  isVSphere(c) ? "VMware vSphere" : "Proxmox VE"
+
+// The platform's own mark (Simple Icons, brand colors).
+export function PlatformLogo({
+  kind,
+  className,
+}: {
+  kind: PVECluster["kind"]
+  className?: string
+}) {
+  return (
+    // biome-ignore lint/performance/noImgElement: a tiny local SVG
+    <img
+      src={kind === "vsphere" ? "/apps/vmware.svg" : "/apps/proxmox.svg"}
+      alt=""
+      aria-hidden
+      className={cn(
+        "shrink-0 object-contain",
+        kind === "vsphere" && "dark:invert",
+        className,
+      )}
+    />
+  )
+}
+
 // "3 of 3 nodes" when it answers.
 export function clusterSummary(c: PVECluster) {
-  if (c.status !== "online") return clusterStatusMeta[c.status].label
+  if (c.status !== "online") return clusterStatusLabel(c)
+  const noun = nodeNoun(c)
   const nodes =
     c.nodes_online < c.node_count
-      ? `${c.nodes_online} of ${c.node_count} nodes up`
-      : `${c.node_count} ${c.node_count === 1 ? "node" : "nodes"}`
+      ? `${c.nodes_online} of ${c.node_count} ${noun}s up`
+      : `${c.node_count} ${noun}${c.node_count === 1 ? "" : "s"}`
   return `${nodes} · ${c.running_count} of ${c.guest_count} running`
 }
 
@@ -114,7 +164,8 @@ export const lockLabels: Record<string, string> = {
 export const lockLabel = (lock: string) =>
   lockLabels[lock] ?? `Locked (${lock})`
 
-export const kindLabel = (kind: string) => (kind === "lxc" ? "Container" : "VM")
+export const kindLabel = (kind: string) =>
+  kind === "lxc" ? "Container" : kind === "vmware" ? "vSphere VM" : "VM"
 export const kindNoun = (kind: string) => (kind === "lxc" ? "container" : "VM")
 
 export function GuestIcon({
@@ -187,7 +238,7 @@ export const showChoices = [
   "templates",
   "problems",
 ] as const
-export const kindChoices = ["all", "qemu", "lxc"] as const
+export const kindChoices = ["all", "qemu", "lxc", "vmware"] as const
 
 // The section's own pages (the sidebar's children of Virtual machines).
 export const vmsPages = {
@@ -250,6 +301,7 @@ export function matchGuest(g: PVEGuest, q: string) {
     g.node,
     g.cluster_name,
     g.pool,
+    g.os ?? "",
     ...g.tags,
     ...g.ips,
     g.link?.server_name ?? "",
@@ -277,6 +329,7 @@ export const nodeStatusMeta: Record<
 > = {
   online: { label: "Online", dot: "bg-success" },
   offline: { label: "Offline", dot: "bg-destructive" },
+  maintenance: { label: "Maintenance", dot: "bg-warning" },
   unknown: { label: "Unknown", dot: "bg-mist" },
 }
 

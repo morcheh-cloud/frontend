@@ -57,6 +57,7 @@ import {
 import { useVmCan } from "../../../components/permissions"
 import { useGuestMenu, useVmActions } from "../../../components/vm-actions"
 import { tabMeta, tabOf, tabsFor } from "./tabs"
+import { VsShell } from "./vsphere/vs-page"
 
 type GuestPage = {
   guest: PVEGuestDetail
@@ -74,11 +75,35 @@ export function useGuestPage() {
   return ctx
 }
 
-const guide = "/help/virtual-machines"
+export const guide = "/help/virtual-machines"
 
 export function GuestShellFromRoute({ children }: { children: ReactNode }) {
   const params = useParams<{ cluster: string; vmid: string }>()
   const pathname = usePathname()
+  const cluster = useCluster(params.cluster)
+  const phone = useIsPhone()
+  // A vSphere machine has its own page; the cluster says which it is.
+  if (!cluster.data) {
+    if (phone === null) return null
+    if (cluster.error)
+      return (
+        <Missing
+          phone={phone}
+          gone={notFound(cluster.error)}
+          message={cluster.error.message}
+          onRetry={() => cluster.refetch()}
+        />
+      )
+    return <Loading phone={phone} />
+  }
+  if (cluster.data.kind === "vsphere")
+    return (
+      <VsShell
+        cluster={cluster.data}
+        vmid={Number(params.vmid)}
+        tab={tabOf(pathname)}
+      />
+    )
   return (
     <GuestShell
       cluster={params.cluster}
@@ -185,7 +210,7 @@ function GuestShell({
 
 // ---- desktop
 
-function HeaderIcon({
+export function HeaderIcon({
   label,
   render,
   children,
@@ -336,7 +361,7 @@ function Header() {
   )
 }
 
-const tabClass =
+export const tabClass =
   "relative flex h-11 shrink-0 items-center gap-2 rounded-lg px-2.5 text-body-sm whitespace-nowrap text-muted-foreground outline-none after:absolute after:inset-x-2 after:bottom-0 after:h-0.5 after:rounded-full hover:text-foreground hover:after:bg-mist focus-visible:ring-3 focus-visible:ring-ring/50 aria-[current=page]:font-medium aria-[current=page]:text-foreground aria-[current=page]:after:bg-brand [&_svg]:size-4 [&_svg]:shrink-0"
 
 function TabBar() {
@@ -432,14 +457,14 @@ function GuestNotices() {
 // ---- phone
 
 // Stable so it runs once per chip, not on every poll.
-function scrollIntoView(el: HTMLAnchorElement | null) {
+export function scrollIntoView(el: HTMLAnchorElement | null) {
   el?.scrollIntoView({ inline: "nearest", block: "nearest" })
 }
 
-const barButton =
+export const barButton =
   "flex size-11 shrink-0 items-center justify-center rounded-full text-foreground outline-none active:bg-muted"
 
-const chipClass =
+export const chipClass =
   "flex h-9 shrink-0 items-center gap-1.5 rounded-full border border-border px-3.5 text-body-sm whitespace-nowrap text-muted-foreground outline-none active:bg-muted aria-[current=page]:border-foreground aria-[current=page]:bg-foreground aria-[current=page]:font-medium aria-[current=page]:text-background"
 
 function PhoneChrome({ children }: { children: ReactNode }) {
@@ -526,7 +551,7 @@ function PhoneChrome({ children }: { children: ReactNode }) {
 
 // ---- states
 
-function Loading({ phone }: { phone: boolean }) {
+export function Loading({ phone }: { phone: boolean }) {
   return (
     <div className="flex flex-col gap-4 p-4 md:p-6">
       <div className="flex items-center gap-4">
@@ -552,7 +577,7 @@ export function TabLoading() {
   )
 }
 
-function Missing({
+export function Missing({
   phone,
   gone,
   message,

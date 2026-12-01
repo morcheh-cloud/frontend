@@ -31,6 +31,15 @@ export const virtualMachines: GuideSection[] = [
           API token. Nothing is installed on the nodes, and everything you do
           here is what Proxmox's web UI shows too, and the other way round.
         </P>
+        <P>
+          It also connects <UI>VMware vSphere</UI> (a vCenter Server, or a
+          single ESXi host): its machines, hosts and datastores show in the same
+          lists, with power, console, snapshots and alerts. See{" "}
+          <See guide="virtual-machines" section="vsphere">
+            VMware vSphere
+          </See>
+          .
+        </P>
         <Table
           head={["Page", "What you do there"]}
           rows={[
@@ -57,6 +66,102 @@ export const virtualMachines: GuideSection[] = [
             [<UI key="w">New machine</UI>, "Create a VM or container"],
           ]}
         />
+      </>
+    ),
+  },
+  {
+    id: "vsphere",
+    title: "VMware vSphere",
+    body: (
+      <>
+        <P>
+          A vCenter Server (or one ESXi host) is connected beside your Proxmox
+          clusters. Morche talks to vSphere's own API with a user and a
+          password; nothing is installed on the hosts. Its machines show under{" "}
+          <UI>Machines</UI> (Kind <UI>vSphere VMs</UI>), its ESXi hosts under{" "}
+          <UI>Nodes</UI> and its datastores under <UI>Storage</UI>.
+        </P>
+        <Steps>
+          <li>
+            In the vSphere Client, make a user for Morche (for example{" "}
+            <C>morche@vsphere.local</C>) and give it a role on the vCenter (see
+            the table below).
+          </li>
+          <li>
+            In Morche open <UI>Virtual machines › Clusters</UI>, then{" "}
+            <UI>⋯ › Connect VMware vSphere</UI>.
+          </li>
+          <li>
+            Enter the vCenter's address, the user and the password, then{" "}
+            <UI>Test connection</UI>. A self-signed certificate is the norm:
+            compare the fingerprint the test shows with the one your browser
+            shows for the vSphere Client, then <UI>Trust this certificate</UI>.
+          </li>
+          <li>
+            <UI>Connect</UI>. The hosts, machines and datastores appear within
+            seconds.
+          </li>
+        </Steps>
+        <Table
+          head={["To do this in Morche", "The role needs"]}
+          rows={[
+            ["See machines, hosts, datastores, charts, events", "Read-only"],
+            [
+              "Power (start, shut down, restart, power off, reset, suspend)",
+              "Virtual machine › Interaction › Power on / Power off / Reset / Suspend",
+            ],
+            [
+              "Snapshots (take, go back, delete)",
+              "Virtual machine › Snapshot management (all)",
+            ],
+            ["Console", "Virtual machine › Interaction › Console interaction"],
+          ]}
+        />
+        <Tip>
+          Start with a user that has only <UI>Read-only</UI>. Morche shows
+          everything, and every change is refused by vSphere with the missing
+          privilege named, so you can grant exactly what you want Morche to do.
+        </Tip>
+        <P>
+          A vSphere machine's page has <UI>Overview</UI> (live use, charts from
+          vCenter's statistics, guest disks and addresses from VMware Tools),{" "}
+          <UI>Console</UI>, <UI>Hardware</UI> (read only: change it in the
+          vSphere Client), <UI>Snapshots</UI> and <UI>Activity</UI> (vCenter's
+          events about it). <UI>Shut down</UI> and <UI>Restart</UI> ask the
+          guest through VMware Tools; <UI>Power off</UI> and <UI>Reset</UI> act
+          at once, like pulling the plug.
+        </P>
+        <Example title="Before an upgrade">
+          Before upgrading a database server: <UI>Snapshots › Take snapshot</UI>{" "}
+          with <UI>Settle the file systems first</UI>, upgrade, and once it
+          works <UI>Delete</UI> the snapshot. Morche warns about snapshots older
+          than 3 days, since they grow and slow the machine down.
+        </Example>
+        <P>
+          Every machine (vSphere or Proxmox, templates aside) is also an asset
+          under <UI>Assets</UI>, kind <UI>Managed VM</UI>, so you can give it an
+          owner. An owner rule on the vSphere folder (it counts as a tag) gives
+          a whole folder an owner at once.
+        </P>
+        <Tip>
+          The alert rules for virtual machines (node or host down, machine
+          stopped on its own, storage filling up) cover vCenters too. A host in
+          maintenance mode doesn't count as down.
+        </Tip>
+        <Warn>
+          Charts for <UI>Day</UI> and longer come from what vCenter keeps at its
+          statistics level; at the default level 1 network and disk show as one
+          total each. <UI>Hour</UI> is real time and only while the machine
+          runs.
+        </Warn>
+        <P>
+          Troubleshooting: <UI>Login refused</UI> = wrong user or password (an
+          SSO user needs its domain, like <C>@vsphere.local</C>);{" "}
+          <UI>Certificate not trusted</UI> = pin the fingerprint;{" "}
+          <UI>Address not allowed</UI> = a private address needs{" "}
+          <UI>Allow a private address</UI> (system admins). A console that can't
+          connect also needs Morche to reach the ESXi host on port 443.
+        </P>
       </>
     ),
   },

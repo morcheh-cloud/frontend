@@ -265,7 +265,7 @@ export function RrdCharts({
     return (
       <p className="flex items-center gap-2 text-body-sm text-muted-foreground">
         <TriangleAlert className="size-4" />
-        Proxmox has no numbers for this period yet.
+        No numbers were recorded for this period yet.
       </p>
     )
   }
@@ -277,6 +277,9 @@ export function RrdCharts({
   const memTotal = Math.max(0, ...col(points, memMax).map((v) => v ?? 0))
   const netin = col(points, "netin")
   const netout = col(points, "netout")
+  // vCenter keeps only the total at its lower statistics levels.
+  const has = (key: string) => points.some((p) => key in p)
+  const netTotal = !has("netin") && has("net") ? col(points, "net") : null
   const last = points[points.length - 1]
   const at = (i: number) => bucketLabel(b, i)
 
@@ -329,37 +332,74 @@ export function RrdCharts({
         )}
       />
     </Card>,
-    <Card
-      key="net"
-      title="Network"
-      aside={
-        <span className="flex gap-3">
-          <Swatch tone="brand" label="In" />
-          <Swatch tone="quiet" label="Out" />
-        </span>
-      }
-    >
-      <MultiLineChart
-        buckets={b}
-        series={[
-          { key: "out", values: netout, tone: "quiet" },
-          { key: "in", values: netin },
-        ]}
-        format={rate}
-        label="Network traffic"
-        height={160}
-        tooltip={(i) => (
-          <>
-            <div className="text-caption text-ash">{at(i)}</div>
-            <div className="font-medium">In {rate(netin[i] ?? 0)}</div>
-            <div className="font-medium">Out {rate(netout[i] ?? 0)}</div>
-          </>
-        )}
-      />
-    </Card>,
+    netTotal ? (
+      <Card key="net" title="Network" aside="In and out together">
+        <MultiLineChart
+          buckets={b}
+          series={[{ key: "net", values: netTotal }]}
+          format={rate}
+          label="Network traffic"
+          height={160}
+          tooltip={(i) => (
+            <>
+              <div className="text-caption text-ash">{at(i)}</div>
+              <div className="font-medium">{rate(netTotal[i] ?? 0)}</div>
+            </>
+          )}
+        />
+      </Card>
+    ) : (
+      <Card
+        key="net"
+        title="Network"
+        aside={
+          <span className="flex gap-3">
+            <Swatch tone="brand" label="In" />
+            <Swatch tone="quiet" label="Out" />
+          </span>
+        }
+      >
+        <MultiLineChart
+          buckets={b}
+          series={[
+            { key: "out", values: netout, tone: "quiet" },
+            { key: "in", values: netin },
+          ]}
+          format={rate}
+          label="Network traffic"
+          height={160}
+          tooltip={(i) => (
+            <>
+              <div className="text-caption text-ash">{at(i)}</div>
+              <div className="font-medium">In {rate(netin[i] ?? 0)}</div>
+              <div className="font-medium">Out {rate(netout[i] ?? 0)}</div>
+            </>
+          )}
+        />
+      </Card>
+    ),
   ]
 
-  if (kind === "guest") {
+  if (kind === "guest" && !has("diskread") && has("diskio")) {
+    const io = col(points, "diskio")
+    charts.push(
+      <Card key="disk" title="Disk" aside="Reads and writes together">
+        <MultiLineChart
+          buckets={b}
+          series={[{ key: "io", values: io }]}
+          format={rate}
+          label="Disk activity"
+          height={160}
+          tooltip={(i) => (
+            <>
+              <div className="text-caption text-ash">{at(i)}</div>
+              <div className="font-medium">{rate(io[i] ?? 0)}</div>
+            </>
+          )}
+        />
+      </Card>,
+    )
+  } else if (kind === "guest") {
     const read = col(points, "diskread")
     const write = col(points, "diskwrite")
     charts.push(

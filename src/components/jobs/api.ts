@@ -95,7 +95,7 @@ export function dropJob(qc: QueryClient, id: string) {
 export function refreshAfterJob(qc: QueryClient, job: Job) {
   // Proxmox: the machines, their snapshots/backups and the storages; a new
   // machine may also have become a server.
-  if (job.kind.startsWith("pve-")) {
+  if (job.kind.startsWith("pve-") || job.kind === "vsphere-task") {
     qc.invalidateQueries({ queryKey: ["pve"] })
     qc.invalidateQueries({ queryKey: ["pve-clusters"] })
     if (job.kind === "pve-create")

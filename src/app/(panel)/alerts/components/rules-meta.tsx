@@ -183,7 +183,7 @@ export const metrics: Record<Metric, MetricMeta> = {
     label: "Node down",
     icon: ServerOff,
     unit: "",
-    hint: "A node of the Proxmox cluster is offline, or the cluster can't be reached at all.",
+    hint: "A Proxmox node or an ESXi host is offline (one in maintenance mode isn't counted), or the platform can't be reached at all.",
     threshold: 0,
     forMinutes: 2,
     step: 1,
@@ -194,7 +194,7 @@ export const metrics: Record<Metric, MetricMeta> = {
     label: "Machine stopped",
     icon: MonitorStop,
     unit: "",
-    hint: "A VM or container that was running stopped without anyone stopping it from Morche or Proxmox (a crash, an out-of-memory kill, a guest that shut itself down).",
+    hint: "A VM or container that was running stopped without anyone stopping it from Morche (a crash, an out-of-memory kill, a guest that shut itself down, someone in Proxmox or vCenter).",
     threshold: 0,
     forMinutes: 0,
     step: 1,
@@ -632,9 +632,9 @@ export function scopeText(
 ) {
   if (r.scope === "clusters") {
     const n = r.cluster_ids?.length ?? 0
-    return `${n} Proxmox ${n === 1 ? "cluster" : "clusters"}`
+    return `${n} VM ${n === 1 ? "platform" : "platforms"}`
   }
-  if (isPveMetric(r.metric)) return "Every Proxmox cluster"
+  if (isPveMetric(r.metric)) return "Every Proxmox cluster and vCenter"
   if (r.scope === "databases") {
     const n = r.database_ids?.length ?? 0
     return `${n} ${n === 1 ? "database" : "databases"}`
@@ -981,7 +981,7 @@ export const alertsHref = (
 export const pvePresets: Preset[] = [
   {
     key: "pve-node-down",
-    name: "Proxmox node down",
+    name: "Node or host down",
     metric: "pve_node_down",
     op: "above",
     threshold: 0,
@@ -999,7 +999,7 @@ export const pvePresets: Preset[] = [
   },
   {
     key: "pve-storage-full",
-    name: "Proxmox storage filling up",
+    name: "VM storage filling up",
     metric: "pve_storage_full",
     op: "above",
     threshold: 85,

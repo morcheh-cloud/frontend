@@ -45,6 +45,8 @@ import { Choose, PersonPicker, splitOwner } from "./parts"
 type Actions = {
   remove: (a: Asset, onDone?: () => void) => void
   bulk: (ids: string[], onDone?: () => void) => void
+  // Just the owner (and deputy) of many assets at once.
+  setOwner: (ids: string[], onDone?: () => void) => void
   importer: () => void
   relate: (a: Asset) => void
   review: (a: Asset) => void
@@ -66,6 +68,7 @@ export function AssetActionsProvider({ children }: { children: ReactNode }) {
   const [removeOpen, setRemoveOpen] = useOpen("asset-remove")
   const [bulkIds, setBulkIds] = useState<{ ids: string[]; done?: () => void }>()
   const [bulkOpen, setBulkOpen] = useOpen("asset-bulk")
+  const [ownerOpen, setOwnerOpen] = useOpen("asset-set-owner")
   const [importOpen, setImportOpen] = useOpen("asset-import")
   const [relating, setRelating] = useState<Asset>()
   const [relateOpen, setRelateOpen] = useOpen("asset-relate")
@@ -82,6 +85,11 @@ export function AssetActionsProvider({ children }: { children: ReactNode }) {
       setBulkIds({ ids, done })
       setNonce((n) => n + 1)
       setBulkOpen(true)
+    },
+    setOwner: (ids, done) => {
+      setBulkIds({ ids, done })
+      setNonce((n) => n + 1)
+      setOwnerOpen(true)
     },
     importer: () => {
       setNonce((n) => n + 1)
@@ -133,6 +141,13 @@ export function AssetActionsProvider({ children }: { children: ReactNode }) {
         ids={bulkIds?.ids ?? []}
         onDone={() => bulkIds?.done?.()}
       />
+      <OwnerDialog
+        key={`owner-${nonce}`}
+        open={ownerOpen}
+        onOpenChange={setOwnerOpen}
+        ids={bulkIds?.ids ?? []}
+        onDone={() => bulkIds?.done?.()}
+      />
       <ImportDialog
         key={`import-${nonce}`}
         open={importOpen}
@@ -147,6 +162,105 @@ export function AssetActionsProvider({ children }: { children: ReactNode }) {
         />
       )}
     </Ctx>
+  )
+}
+
+// ---- Set owner ----
+
+function OwnerDialog({
+  open,
+  onOpenChange,
+  ids,
+  onDone,
+}: {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  ids: string[]
+  onDone: () => void
+}) {
+  const bulk = useBulkAssets()
+  // "" = nobody: the assets go back to the owner rules.
+  const [owner, setOwner] = useState("")
+  const [deputy, setDeputy] = useState(KEEP)
+  const n = ids.length
+  const noun = n === 1 ? "asset" : "assets"
+
+  const submit = () => {
+    const o = splitOwner(owner)
+    const body: AssetBulkBody = {
+      ids,
+      owner_user_id: o.user,
+      owner_group_id: o.group,
+    }
+    if (deputy !== KEEP) body.deputy_user_id = splitOwner(deputy).user
+    bulk.mutate(body, {
+      onSuccess: (r) => {
+        toast.success(
+          owner
+            ? `${r.changed} ${r.changed === 1 ? "asset" : "assets"} have a new owner`
+            : `${r.changed} ${r.changed === 1 ? "asset" : "assets"} back to the owner rules`,
+        )
+        onOpenChange(false)
+        onDone()
+      },
+      onError: (e) => toast.error(e.message),
+    })
+  }
+
+  return (
+    <ResponsiveDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      title={`Set the owner of ${n} ${noun}`}
+      description="Who answers for them: they get the reminders and confirm reviews. Owning grants no access in Morche."
+      className="sm:max-w-md"
+      footer={
+        <div className="flex justify-end gap-2">
+          <Button
+            variant="outline"
+            className="max-md:hidden"
+            onClick={() => onOpenChange(false)}
+          >
+            Cancel
+          </Button>
+          <Button
+            disabled={bulk.isPending}
+            onClick={submit}
+            className="max-md:h-11 max-md:w-full"
+          >
+            {bulk.isPending
+              ? "Saving…"
+              : owner
+                ? `Set owner of ${n}`
+                : `Clear owner of ${n}`}
+          </Button>
+        </div>
+      }
+    >
+      <div className="grid gap-4">
+        <Field
+          label="Owner"
+          hint={
+            owner
+              ? "A person or a group. It replaces the owner each one has now."
+              : "Nobody: each asset takes its owner from the owner rules again."
+          }
+        >
+          {(p) => (
+            <PersonPicker
+              id={p.id}
+              value={owner}
+              onChange={setOwner}
+              groups
+              placeholder="Nobody (back to the owner rules)"
+            />
+          )}
+        </Field>
+        <Field label="Deputy" hint="Covers for the owner while they're away.">
+          {(p) => <OwnerOrKeep id={p.id} value={deputy} onChange={setDeputy} />}
+        </Field>
+      </div>
+    </ResponsiveDialog>
   )
 }
 

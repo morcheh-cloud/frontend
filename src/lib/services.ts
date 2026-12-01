@@ -4947,6 +4947,25 @@ export interface CreateStorageBucketRequest {
   versioning?: boolean;
 }
 
+export interface CreateVsphereSnapshotRequest {
+  /**
+   * A URL to the JSON Schema for this object.
+   * @format uri
+   */
+  $schema?: string;
+  /** @maxLength 500 */
+  description?: string;
+  /** Keep the running memory, so going back resumes it as it was */
+  memory?: boolean;
+  /**
+   * @minLength 1
+   * @maxLength 80
+   */
+  name: string;
+  /** Ask VMware Tools to settle the guest's file systems first */
+  quiesce?: boolean;
+}
+
 export interface CronEnv {
   name: string;
   value: string;
@@ -12772,6 +12791,16 @@ export interface LinkPveGuestRequest {
   server_id: string;
 }
 
+export interface LinkVsphereVmRequest {
+  /**
+   * A URL to the JSON Schema for this object.
+   * @format uri
+   */
+  $schema?: string;
+  /** @format uuid */
+  server_id: string;
+}
+
 export interface ListAnsibleModulesResponse {
   /**
    * A URL to the JSON Schema for this object.
@@ -13058,6 +13087,15 @@ export interface ListTerminalsResponse {
    */
   $schema?: string;
   items: TerminalSession[];
+}
+
+export interface ListVsphereVmEventsResponse {
+  /**
+   * A URL to the JSON Schema for this object.
+   * @format uri
+   */
+  $schema?: string;
+  items: VSphereEvent[];
 }
 
 export interface ListWebhookDeliveriesResponse {
@@ -14763,7 +14801,7 @@ export interface PVECluster {
    */
   $schema?: string;
   allow_internal: boolean;
-  /** Proxmox's own name for the cluster; empty for a single node */
+  /** Proxmox's own name for the cluster, or vSphere's datacenters; empty for a single node or ESXi host */
   cluster_name: string;
   /** @format date-time */
   created_at: string;
@@ -14775,6 +14813,7 @@ export interface PVECluster {
   guest_count: number;
   /** @format uuid */
   id: string;
+  kind: "proxmox" | "vsphere";
   /** @format date-time */
   last_checked_at?: string;
   /** @format date-time */
@@ -14798,7 +14837,7 @@ export interface PVECluster {
     | "error";
   status_message: string;
   tls_skip_verify: boolean;
-  /** user@realm!tokenname */
+  /** Proxmox: user@realm!tokenname; empty for vSphere */
   token_id: string;
   /**
    * The tunnel it's reached through; null = straight from Morche
@@ -14808,6 +14847,8 @@ export interface PVECluster {
   /** @format date-time */
   updated_at: string;
   url: string;
+  /** vSphere: the user Morche logs in as; empty for Proxmox */
+  username: string;
   version: string;
   /** @format uuid */
   workspace_id: string;
@@ -14828,34 +14869,40 @@ export interface PVEClusterBody {
    * @maxLength 200
    */
   fingerprint?: string;
+  /** The platform; proxmox when left out. Can't change once saved. */
+  kind?: "proxmox" | "vsphere";
   /**
    * @minLength 1
    * @maxLength 100
    */
   name: string;
   /**
-   * The token's secret. Blank on update keeps the saved one.
+   * Proxmox: the token's secret. vSphere: the password. Blank on update keeps the saved one.
    * @maxLength 300
    */
   secret?: string;
   tls_skip_verify?: boolean;
   /**
-   * user@realm!tokenname, or the whole user@realm!tokenname=secret
-   * @minLength 1
+   * Proxmox: user@realm!tokenname, or the whole user@realm!tokenname=secret
    * @maxLength 300
    */
-  token_id: string;
+  token_id?: string;
   /**
    * Reach it through this tunnel (VPN, proxy or jump host)
    * @format uuid
    */
   tunnel_id?: string | null;
   /**
-   * Any node's address, like https://pve1.example.com:8006
+   * Proxmox: any node's address, like https://pve1.example.com:8006. vSphere: the vCenter (or ESXi host) address.
    * @minLength 1
    * @maxLength 500
    */
   url: string;
+  /**
+   * vSphere: the user, like morche@vsphere.local
+   * @maxLength 300
+   */
+  username?: string;
 }
 
 export interface PVEClusterTasksOutputBody {
@@ -14882,8 +14929,8 @@ export interface PVEConsole {
    * @format uri
    */
   $schema?: string;
-  kind: "qemu" | "lxc";
-  mode: "vnc" | "term";
+  kind: "qemu" | "lxc" | "vmware";
+  mode: "vnc" | "term" | "webmks";
   node: string;
   /** VNC password for noVNC (vnc only) */
   password?: string;
@@ -15091,7 +15138,7 @@ export interface PVEGuest {
   ha_state: string;
   /** Addresses the guest agent (or the container) reports; empty when not known */
   ips: string[];
-  kind: "qemu" | "lxc";
+  kind: "qemu" | "lxc" | "vmware";
   link?: PVEGuestLink;
   lock: string;
   /** @format int64 */
@@ -15106,11 +15153,15 @@ export interface PVEGuest {
   /** @format int64 */
   netout: number;
   node: string;
+  /** vSphere: the guest's operating system */
+  os?: string;
   pool: string;
   /** running, stopped, paused (suspended) or unknown */
   status: string;
   tags: string[];
   template: boolean;
+  /** vSphere: VMware Tools (running, not running, not installed) */
+  tools?: string;
   /** @format int64 */
   uptime: number;
   /** @format int64 */
@@ -15148,7 +15199,7 @@ export interface PVEGuestDetail {
   interfaces: PVEInterface[];
   /** Addresses the guest agent (or the container) reports; empty when not known */
   ips: string[];
-  kind: "qemu" | "lxc";
+  kind: "qemu" | "lxc" | "vmware";
   link?: PVEGuestLink;
   lock: string;
   /** @format int64 */
@@ -15164,6 +15215,8 @@ export interface PVEGuestDetail {
   netout: number;
   node: string;
   onboot: boolean;
+  /** vSphere: the guest's operating system */
+  os?: string;
   /** Changes waiting for a restart */
   pending: PVEPendingChange[];
   pool: string;
@@ -15174,6 +15227,8 @@ export interface PVEGuestDetail {
   status: string;
   tags: string[];
   template: boolean;
+  /** vSphere: VMware Tools (running, not running, not installed) */
+  tools?: string;
   /** @format int64 */
   uptime: number;
   /** @format int64 */
@@ -15287,6 +15342,8 @@ export interface PVENode {
   cpu: number;
   /** @format int64 */
   disk: number;
+  /** vSphere: the cluster the host is in */
+  group?: string;
   /** @format int64 */
   guests: number;
   /** @format int64 */
@@ -15298,9 +15355,11 @@ export interface PVENode {
   /** @format int64 */
   mem: number;
   node: string;
+  /** vSphere: the ESXi version */
+  product?: string;
   /** @format int64 */
   running: number;
-  status: "online" | "offline" | "unknown";
+  status: "online" | "offline" | "maintenance" | "unknown";
   /** @format int64 */
   uptime: number;
 }
@@ -15322,6 +15381,8 @@ export interface PVENodeDetail {
   cpu_model: string;
   /** @format int64 */
   disk: number;
+  /** vSphere: the cluster the host is in */
+  group?: string;
   guest_list: PVEGuest[];
   /** @format double */
   io_wait: number;
@@ -15336,6 +15397,8 @@ export interface PVENodeDetail {
   /** @format int64 */
   mem: number;
   node: string;
+  /** vSphere: the ESXi version */
+  product?: string;
   pve_version: string;
   /** @format int64 */
   root_total: number;
@@ -15345,7 +15408,7 @@ export interface PVENodeDetail {
   running: number;
   /** @format int64 */
   sockets: number;
-  status: "online" | "offline" | "unknown";
+  status: "online" | "offline" | "maintenance" | "unknown";
   storages: PVEStorage[];
   /** @format int64 */
   swap_total: number;
@@ -15416,6 +15479,7 @@ export interface PVEServerLink {
   cluster_name?: string;
   /** The machine right now; missing when the cluster can't be read or the caller can't see it */
   guest?: PVEGuest;
+  kind?: "proxmox" | "vsphere";
   /** The caller's level on the cluster: none means they see only that a link exists */
   level?: string;
   linked: boolean;
@@ -15441,6 +15505,8 @@ export interface PVEStorage {
   cluster_id: string;
   cluster_name: string;
   content: string[];
+  /** vSphere: the hosts that mount the datastore */
+  hosts?: string[];
   node: string;
   shared: boolean;
   status: string;
@@ -15503,14 +15569,12 @@ export interface PVETestBody {
   cluster_id?: string;
   /** @maxLength 200 */
   fingerprint?: string;
+  kind?: "proxmox" | "vsphere";
   /** @maxLength 300 */
   secret?: string;
   tls_skip_verify?: boolean;
-  /**
-   * @minLength 1
-   * @maxLength 300
-   */
-  token_id: string;
+  /** @maxLength 300 */
+  token_id?: string;
   /** @format uuid */
   tunnel_id?: string | null;
   /**
@@ -15518,6 +15582,8 @@ export interface PVETestBody {
    * @maxLength 500
    */
   url: string;
+  /** @maxLength 300 */
+  username?: string;
 }
 
 export interface PVETestOutputBody {
@@ -16969,6 +17035,15 @@ export interface PowerSchedule {
   at: string;
   /** What logged-in users were told */
   message?: string;
+}
+
+export interface PowerVsphereVmRequest {
+  /**
+   * A URL to the JSON Schema for this object.
+   * @format uri
+   */
+  $schema?: string;
+  action: "start" | "stop" | "shutdown" | "reboot" | "reset" | "suspend";
 }
 
 export interface PreviewAnsibleTargetsRequest {
@@ -19550,6 +19625,16 @@ export interface RevealSoftwareSecretsResponse {
    */
   $schema?: string;
   values: Record<string, string>;
+}
+
+export interface RevertVsphereSnapshotRequest {
+  /**
+   * A URL to the JSON Schema for this object.
+   * @format uri
+   */
+  $schema?: string;
+  /** Don't start the machine even when the snapshot was taken running */
+  stay_off?: boolean;
 }
 
 export interface RollbackPveSnapshotRequest {
@@ -24688,6 +24773,151 @@ export interface UsersOverview {
   uid_min: number;
   users: User[];
   warnings: string[];
+}
+
+export interface VSphereDisk {
+  /** @format int64 */
+  capacity: number;
+  datastore: string;
+  file: string;
+  label: string;
+  mode: string;
+  thin: boolean;
+}
+
+export interface VSphereEvent {
+  /** @format int32 */
+  id: number;
+  message: string;
+  severity: "info" | "warning" | "error";
+  /** @format date-time */
+  time: string;
+  type: string;
+  user: string;
+}
+
+export interface VSphereGuestDisk {
+  /** @format int64 */
+  capacity: number;
+  /** @format int64 */
+  free: number;
+  path: string;
+}
+
+export interface VSphereNIC {
+  connected: boolean;
+  ips: string[];
+  label: string;
+  mac: string;
+  network: string;
+  type: string;
+}
+
+export interface VSphereSnapshot {
+  /** @format date-time */
+  created: string;
+  /** The machine runs on top of this one */
+  current: boolean;
+  description: string;
+  /** @format int64 */
+  id: number;
+  /** It holds the running memory too */
+  memory: boolean;
+  name: string;
+  /**
+   * 0 = a root
+   * @format int64
+   */
+  parent: number;
+  quiesced: boolean;
+  /** The machine's power when it was taken */
+  state: string;
+}
+
+export interface VSphereVM {
+  /**
+   * A URL to the JSON Schema for this object.
+   * @format uri
+   */
+  $schema?: string;
+  alarms: string[];
+  /** @format date-time */
+  boot_time?: string;
+  cdroms: string[];
+  /** @format uuid */
+  cluster_id: string;
+  cluster_name: string;
+  /** Its disks need consolidating */
+  consolidate: boolean;
+  /** @format int64 */
+  cores_per_socket: number;
+  /**
+   * Share of its cores in use, 0–1
+   * @format double
+   */
+  cpu: number;
+  cpu_hot_add: boolean;
+  /** @format double */
+  cpus: number;
+  datastores: string[];
+  /** @format int64 */
+  disk: number;
+  disks: VSphereDisk[];
+  firmware: string;
+  guest_disks: VSphereGuestDisk[];
+  guest_id: string;
+  ha_state: string;
+  /** vSphere's overall status: green, yellow, red or gray */
+  health: string;
+  /** @format int64 */
+  host_id: number;
+  /** The guest's own host name (VMware Tools) */
+  host_name: string;
+  hw_version: string;
+  instance_uuid: string;
+  /** Addresses the guest agent (or the container) reports; empty when not known */
+  ips: string[];
+  kind: "qemu" | "lxc" | "vmware";
+  link?: PVEGuestLink;
+  lock: string;
+  /** @format int64 */
+  maxdisk: number;
+  /** @format int64 */
+  maxmem: number;
+  /** @format int64 */
+  mem: number;
+  mem_hot_add: boolean;
+  name: string;
+  /** @format int64 */
+  netin: number;
+  /** @format int64 */
+  netout: number;
+  nics: VSphereNIC[];
+  node: string;
+  notes: string;
+  /** vSphere: the guest's operating system */
+  os?: string;
+  pool: string;
+  /** A question the machine is waiting on; answer it in the vSphere Client */
+  question: string;
+  resource_pool: string;
+  snapshots: VSphereSnapshot[];
+  /** running, stopped, paused (suspended) or unknown */
+  status: string;
+  tags: string[];
+  template: boolean;
+  /** vSphere: VMware Tools (running, not running, not installed) */
+  tools?: string;
+  tools_status: string;
+  tools_version: string;
+  /** @format int64 */
+  uptime: number;
+  uuid: string;
+  vm_path: string;
+  /** @format int64 */
+  vmid: number;
+  /** The machine in the vSphere Client (sign in there with your own account) */
+  web_url: string;
 }
 
 export interface Value {
@@ -37264,7 +37494,7 @@ export class Api<
      *
      * @tags Virtual machines
      * @name CreatePveCluster
-     * @summary Connect a Proxmox cluster
+     * @summary Connect a Proxmox cluster or VMware vSphere
      * @request POST:/pve-clusters
      */
     createPveCluster: (data: PVEClusterBody, params: RequestParams = {}) =>
@@ -37318,6 +37548,49 @@ export class Api<
         method: "POST",
         body: data,
         type: ContentType.Json,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Virtual machines
+     * @name CreateVsphereSnapshot
+     * @summary Take a snapshot of a vSphere machine
+     * @request POST:/pve-clusters/{id}/vsphere/vms/{vmid}/snapshots
+     */
+    createVsphereSnapshot: (
+      id: string,
+      vmid: number,
+      data: CreateVsphereSnapshotRequest,
+      params: RequestParams = {},
+    ) =>
+      this.request<Job, ErrorModel>({
+        path: `/pve-clusters/${id}/vsphere/vms/${vmid}/snapshots`,
+        method: "POST",
+        body: data,
+        type: ContentType.Json,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Virtual machines
+     * @name DeleteAllVsphereSnapshots
+     * @summary Delete every snapshot of a machine
+     * @request DELETE:/pve-clusters/{id}/vsphere/vms/{vmid}/snapshots
+     */
+    deleteAllVsphereSnapshots: (
+      id: string,
+      vmid: number,
+      params: RequestParams = {},
+    ) =>
+      this.request<Job, ErrorModel>({
+        path: `/pve-clusters/${id}/vsphere/vms/${vmid}/snapshots`,
+        method: "DELETE",
         format: "json",
         ...params,
       }),
@@ -37424,6 +37697,31 @@ export class Api<
         method: "POST",
         body: data,
         type: ContentType.Json,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * @description Its changes merge into what came after it; the machine itself doesn't change. children = delete the snapshots under it too.
+     *
+     * @tags Virtual machines
+     * @name DeleteVsphereSnapshot
+     * @summary Delete a snapshot
+     * @request DELETE:/pve-clusters/{id}/vsphere/vms/{vmid}/snapshots/{snapshot}
+     */
+    deleteVsphereSnapshot: (
+      id: string,
+      vmid: number,
+      snapshot: number,
+      query?: {
+        children?: boolean;
+      },
+      params: RequestParams = {},
+    ) =>
+      this.request<Job, ErrorModel>({
+        path: `/pve-clusters/${id}/vsphere/vms/${vmid}/snapshots/${snapshot}`,
+        method: "DELETE",
+        query: query,
         format: "json",
         ...params,
       }),
@@ -37648,6 +37946,47 @@ export class Api<
       }),
 
     /**
+     * No description
+     *
+     * @tags Virtual machines
+     * @name GetVsphereVm
+     * @summary A vSphere machine with its hardware, guest and snapshots
+     * @request GET:/pve-clusters/{id}/vsphere/vms/{vmid}
+     */
+    getVsphereVm: (id: string, vmid: number, params: RequestParams = {}) =>
+      this.request<VSphereVM, ErrorModel>({
+        path: `/pve-clusters/${id}/vsphere/vms/${vmid}`,
+        method: "GET",
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * @description The same points as a Proxmox machine's RRD. hour = vCenter's real-time samples (20 s, running machines only); the longer ranges are what vCenter keeps at its statistics level.
+     *
+     * @tags Virtual machines
+     * @name GetVsphereVmPerformance
+     * @summary A vSphere machine's usage over time
+     * @request GET:/pve-clusters/{id}/vsphere/vms/{vmid}/performance
+     */
+    getVsphereVmPerformance: (
+      id: string,
+      vmid: number,
+      query?: {
+        /** @default "hour" */
+        range?: "hour" | "day" | "week" | "month" | "year";
+      },
+      params: RequestParams = {},
+    ) =>
+      this.request<PVERRDOutputBody, ErrorModel>({
+        path: `/pve-clusters/${id}/vsphere/vms/${vmid}/performance`,
+        method: "GET",
+        query: query,
+        format: "json",
+        ...params,
+      }),
+
+    /**
      * @description The server's page then shows the machine, its node, power and console. A server is linked to one machine at most.
      *
      * @tags Virtual machines
@@ -37671,11 +38010,34 @@ export class Api<
       }),
 
     /**
-     * @description Favourites first, then by name.
+     * @description The server's page then shows the machine, its host and power. A server is linked to one machine at most.
+     *
+     * @tags Virtual machines
+     * @name LinkVsphereVm
+     * @summary Say which Morche server a vSphere machine is
+     * @request PUT:/pve-clusters/{id}/vsphere/vms/{vmid}/link
+     */
+    linkVsphereVm: (
+      id: string,
+      vmid: number,
+      data: LinkVsphereVmRequest,
+      params: RequestParams = {},
+    ) =>
+      this.request<VSphereVM, ErrorModel>({
+        path: `/pve-clusters/${id}/vsphere/vms/${vmid}/link`,
+        method: "PUT",
+        body: data,
+        type: ContentType.Json,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * @description Proxmox VE clusters and VMware vSphere connections; favourites first, then by name.
      *
      * @tags Virtual machines
      * @name ListPveClusters
-     * @summary List Proxmox clusters
+     * @summary List virtual machine platforms
      * @request GET:/pve-clusters
      */
     listPveClusters: (params: RequestParams = {}) =>
@@ -37879,6 +38241,36 @@ export class Api<
       }),
 
     /**
+     * @description Newest first.
+     *
+     * @tags Virtual machines
+     * @name ListVsphereVmEvents
+     * @summary What vSphere logged about a machine
+     * @request GET:/pve-clusters/{id}/vsphere/vms/{vmid}/events
+     */
+    listVsphereVmEvents: (
+      id: string,
+      vmid: number,
+      query?: {
+        /**
+         * @format int64
+         * @min 1
+         * @max 500
+         * @default 100
+         */
+        limit?: number;
+      },
+      params: RequestParams = {},
+    ) =>
+      this.request<ListVsphereVmEventsResponse, ErrorModel>({
+        path: `/pve-clusters/${id}/vsphere/vms/${vmid}/events`,
+        method: "GET",
+        query: query,
+        format: "json",
+        ...params,
+      }),
+
+    /**
      * No description
      *
      * @tags Virtual machines
@@ -37949,6 +38341,26 @@ export class Api<
       }),
 
     /**
+     * @description Then connect a websocket to `/pve-clusters/{id}/console/connect?token=`: it carries the screen's RFB (VNC) bytes both ways (WebMKS). Morche's vSphere user needs the privilege VirtualMachine.Interact.ConsoleInteract.
+     *
+     * @tags Virtual machines
+     * @name OpenVsphereConsole
+     * @summary Open a vSphere machine's screen
+     * @request POST:/pve-clusters/{id}/vsphere/vms/{vmid}/console
+     */
+    openVsphereConsole: (
+      id: string,
+      vmid: number,
+      params: RequestParams = {},
+    ) =>
+      this.request<PVEConsole, ErrorModel>({
+        path: `/pve-clusters/${id}/vsphere/vms/${vmid}/console`,
+        method: "POST",
+        format: "json",
+        ...params,
+      }),
+
+    /**
      * No description
      *
      * @tags Virtual machines
@@ -37964,6 +38376,29 @@ export class Api<
     ) =>
       this.request<Job, ErrorModel>({
         path: `/pve-clusters/${id}/guests/${vmid}/power`,
+        method: "POST",
+        body: data,
+        type: ContentType.Json,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * @description shutdown and reboot ask the guest through VMware Tools; stop and reset act at once, like pulling the plug.
+     *
+     * @tags Virtual machines
+     * @name PowerVsphereVm
+     * @summary Start, power off, shut down, restart, reset or suspend a vSphere machine
+     * @request POST:/pve-clusters/{id}/vsphere/vms/{vmid}/power
+     */
+    powerVsphereVm: (
+      id: string,
+      vmid: number,
+      data: PowerVsphereVmRequest,
+      params: RequestParams = {},
+    ) =>
+      this.request<Job, ErrorModel>({
+        path: `/pve-clusters/${id}/vsphere/vms/${vmid}/power`,
         method: "POST",
         body: data,
         type: ContentType.Json,
@@ -38026,6 +38461,30 @@ export class Api<
     ) =>
       this.request<Job, ErrorModel>({
         path: `/pve-clusters/${id}/guests/${vmid}/restore`,
+        method: "POST",
+        body: data,
+        type: ContentType.Json,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * @description Everything since the snapshot is lost unless another snapshot keeps it. The machine takes the power state the snapshot has.
+     *
+     * @tags Virtual machines
+     * @name RevertVsphereSnapshot
+     * @summary Go back to a snapshot
+     * @request POST:/pve-clusters/{id}/vsphere/vms/{vmid}/snapshots/{snapshot}/revert
+     */
+    revertVsphereSnapshot: (
+      id: string,
+      vmid: number,
+      snapshot: number,
+      data: RevertVsphereSnapshotRequest,
+      params: RequestParams = {},
+    ) =>
+      this.request<Job, ErrorModel>({
+        path: `/pve-clusters/${id}/vsphere/vms/${vmid}/snapshots/${snapshot}/revert`,
         method: "POST",
         body: data,
         type: ContentType.Json,
@@ -38200,6 +38659,21 @@ export class Api<
     unlinkPveGuest: (id: string, vmid: number, params: RequestParams = {}) =>
       this.request<void, ErrorModel>({
         path: `/pve-clusters/${id}/guests/${vmid}/link`,
+        method: "DELETE",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Virtual machines
+     * @name UnlinkVsphereVm
+     * @summary Forget which server a vSphere machine is
+     * @request DELETE:/pve-clusters/{id}/vsphere/vms/{vmid}/link
+     */
+    unlinkVsphereVm: (id: string, vmid: number, params: RequestParams = {}) =>
+      this.request<void, ErrorModel>({
+        path: `/pve-clusters/${id}/vsphere/vms/${vmid}/link`,
         method: "DELETE",
         ...params,
       }),

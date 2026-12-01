@@ -39,6 +39,7 @@ import { useBackOr } from "@/hooks/useBack"
 import { useIsPhone } from "@/hooks/useIsPhone"
 import { useOpen } from "@/hooks/useOpen"
 import { ApiError } from "@/lib/api"
+import { formatSize } from "@/lib/format"
 import type { Asset, AssetDetail, AssetRelation } from "@/lib/services"
 import { cn } from "@/lib/utils"
 import { useAsset, useDeleteRelation, useRevealLicenseKey } from "../api"
@@ -643,6 +644,36 @@ function factRows(a: Asset): [string, ReactNode][] {
         ["Containers", `${s("running")} of ${s("total")} running`],
       )
       break
+    case "vm_guest": {
+      const ips = Array.isArray(f.ips) ? (f.ips as string[]) : []
+      rows.push(
+        [
+          "Platform",
+          `${s("cluster_name")} · ${f.platform === "vsphere" ? "VMware vSphere" : "Proxmox VE"}`,
+        ],
+        [f.platform === "vsphere" ? "Host" : "Node", s("host")],
+        [f.platform === "vsphere" ? "Folder" : "Pool", s("folder")],
+        ["Operating system", s("os")],
+        [
+          "Size",
+          [
+            f.cpus ? `${s("cpus")} vCPUs` : "",
+            f.memory ? `${formatSize(Number(f.memory))} memory` : "",
+            f.disk ? `${formatSize(Number(f.disk))} disk` : "",
+          ]
+            .filter(Boolean)
+            .join(" · "),
+        ],
+      )
+      if (ips.length)
+        rows.push([
+          "Addresses",
+          <span key="ips" className="font-mono text-caption">
+            {ips.join("  ")}
+          </span>,
+        ])
+      break
+    }
     case "application":
       rows.push(["Server", s("server_name")], ["Version", s("version")])
       if (f.update_available) rows.push(["Update", `${s("latest")} available`])

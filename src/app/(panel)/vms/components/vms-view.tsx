@@ -59,26 +59,32 @@ import {
   guestProblem,
   guestState,
   guestStateMeta,
+  isVSphere,
   kindLabel,
   lockLabel,
   matchGuest,
   newVmHref,
   nodeStatusMeta,
+  PlatformLogo,
   type pageTabs,
   StatusDot,
+  shortHost,
   storageActive,
   useVmsFilters,
+  versionLabel,
   vmHref,
   vmsHref,
 } from "./meta"
 import { ClusterProblems, CpuUsage, Usage } from "./parts"
 import { useCanAddCluster, useCanCreateVm, useVmCan } from "./permissions"
 import {
+  platformUiLabel,
   proxmoxUrl,
   useClusterMenu,
   useGuestMenu,
   useVmActions,
 } from "./vm-actions"
+import { VsDatastoreLayer, VsHostLayer } from "./vsphere-layers"
 
 type PageTab = (typeof pageTabs)[number]
 
@@ -94,6 +100,7 @@ const kindOptions = [
   { value: "all", label: "All" },
   { value: "qemu", label: "VMs" },
   { value: "lxc", label: "Containers" },
+  { value: "vmware", label: "vSphere VMs" },
 ] as const
 
 const tabLabels: Record<PageTab, string> = {
@@ -125,6 +132,9 @@ function useData() {
   const infra = useInfrastructure()
   const all = clusters.data?.items ?? []
   const many = all.length > 1
+  const anyVs = all.some(isVSphere)
+  const anyPve = all.some((c) => !isVSphere(c))
+  const vsCluster = (id: string) => isVSphere(all.find((c) => c.id === id))
   const needle = f.q.trim().toLowerCase()
   const inCluster = (id: string) => !f.cluster || f.cluster === id
 
@@ -155,7 +165,12 @@ function useData() {
       (a, b) =>
         Number(!!guestProblem(b)) - Number(!!guestProblem(a)) ||
         a.cluster_name.localeCompare(b.cluster_name) ||
-        a.vmid - b.vmid,
+        // vSphere ids carry no order people know: by name there.
+        (a.kind === "vmware"
+          ? guestName(a).localeCompare(guestName(b), undefined, {
+              numeric: true,
+            })
+          : a.vmid - b.vmid),
     )
 
   const nodes = (infra.data?.nodes ?? [])
@@ -241,6 +256,11 @@ function useData() {
     problems: [...problems.values()],
     counts,
     filtered,
+    anyVs,
+    anyPve,
+    vsCluster,
+    // What a host is called here: Proxmox's nodes, vSphere's hosts.
+    hostWord: anyPve ? "Node" : "Host",
     fetching: clusters.isFetching || guests.isFetching || infra.isFetching,
     refresh: () => {
       clusters.refetch()
@@ -278,11 +298,28 @@ function Vms({ phone }: { phone: boolean }) {
   const [node, setNode] = useState<{ cluster: string; node: string }>()
   const [storageOpen, setStorageOpen] = useOpen("vms-storage")
   const [storage, setStorage] = useState<PVEStorage | null>(null)
+  // vSphere hosts and datastores have their own (read-only) layers.
+  const [vsHostOpen, setVsHostOpen] = useOpen("vms-vs-host")
+  const [vsHost, setVsHost] = useState<PVENode | null>(null)
+  const [vsStoreOpen, setVsStoreOpen] = useOpen("vms-vs-datastore")
+  const [vsStore, setVsStore] = useState<PVEStorage | null>(null)
   const openNode = (n: Pick<PVENode, "cluster_id" | "node">) => {
+    if (d.vsCluster(n.cluster_id)) {
+      const host = d.infra.data?.nodes.find(
+        (x) => x.cluster_id === n.cluster_id && x.node === n.node,
+      )
+      if (!host) return
+      setVsHost(host)
+      return setVsHostOpen(true)
+    }
     setNode({ cluster: n.cluster_id, node: n.node })
     setNodeOpen(true)
   }
   const openStorage = (s: PVEStorage) => {
+    if (d.vsCluster(s.cluster_id)) {
+      setVsStore(s)
+      return setVsStoreOpen(true)
+    }
     setStorage(s)
     setStorageOpen(true)
   }
@@ -295,7 +332,7 @@ function Vms({ phone }: { phone: boolean }) {
           router.push(newVmHref({ cluster: d.f.cluster || undefined })),
       }
     : canAdd
-      ? { label: "Connect cluster", icon: <Plus />, run: actions.addCluster }
+      ? { label: "Connect", icon: <Plus />, run: () => actions.addCluster() }
       : undefined
   const more: Item[][] =
     canCreate && canAdd
@@ -303,9 +340,15 @@ function Vms({ phone }: { phone: boolean }) {
           [
             {
               key: "connect",
-              label: "Connect a cluster",
-              icon: <Server />,
-              onSelect: actions.addCluster,
+              label: "Connect Proxmox",
+              icon: <PlatformLogo kind="proxmox" />,
+              onSelect: () => actions.addCluster("proxmox"),
+            },
+            {
+              key: "connect-vsphere",
+              label: "Connect VMware vSphere",
+              icon: <PlatformLogo kind="vsphere" />,
+              onSelect: () => actions.addCluster("vsphere"),
             },
           ],
         ]
@@ -334,7 +377,7 @@ function Vms({ phone }: { phone: boolean }) {
   const clusterChip = d.many && tab !== "clusters" && (
     <ChoiceChip
       phone={phone}
-      label="Cluster"
+      label="Platform"
       value={d.f.cluster}
       onChange={(cluster) => d.setFilters({ cluster: cluster || null })}
       options={[
@@ -359,7 +402,12 @@ function Vms({ phone }: { phone: boolean }) {
             label="Kind"
             value={d.f.kind}
             onChange={(kind) => d.setFilters({ kind })}
-            options={kindOptions}
+            options={kindOptions.filter(
+              (o) =>
+                o.value === "all" ||
+                (o.value === "vmware" ? d.anyVs : d.anyPve) ||
+                o.value === d.f.kind,
+            )}
           />
         </>
       )}
@@ -371,10 +419,10 @@ function Vms({ phone }: { phone: boolean }) {
             "shrink-0 gap-1.5",
             phone ? "h-9 rounded-full px-3.5" : "h-9",
           )}
-          aria-label={`On node ${d.f.node}: show every node`}
+          aria-label={`On ${d.hostWord.toLowerCase()} ${d.f.node}: show every one`}
           onClick={() => d.setFilters({ node: null })}
         >
-          <span className="text-muted-foreground">Node</span>
+          <span className="text-muted-foreground">{d.hostWord}</span>
           <span className="font-medium">{d.f.node}</span>
           <span aria-hidden className="text-ash">
             ×
@@ -409,19 +457,31 @@ function Vms({ phone }: { phone: boolean }) {
     body = (
       <Empty
         icon={Layers}
-        title="No Proxmox cluster yet"
+        title="No virtual machine platform yet"
         body={
           canAdd
-            ? "Connect a Proxmox VE cluster (or a single node) with an API token. Its machines, nodes and storage show up here."
-            : "Someone with Owner access to this workspace can connect a Proxmox VE cluster."
+            ? "Connect a Proxmox VE cluster with an API token, or VMware vSphere (vCenter or an ESXi host) with a user. Their machines, hosts and storage show up here."
+            : "Someone with Owner access to this workspace can connect Proxmox VE or VMware vSphere."
         }
         className="max-md:mt-6"
         action={
           canAdd && (
-            <Button onClick={actions.addCluster}>
-              <Plus />
-              Connect a cluster
-            </Button>
+            <div className="flex flex-wrap justify-center gap-2">
+              <Button onClick={() => actions.addCluster("proxmox")}>
+                <PlatformLogo
+                  kind="proxmox"
+                  className="size-4 brightness-0 invert"
+                />
+                Connect Proxmox
+              </Button>
+              <Button
+                variant="outline"
+                onClick={() => actions.addCluster("vsphere")}
+              >
+                <PlatformLogo kind="vsphere" className="size-4" />
+                Connect vSphere
+              </Button>
+            </div>
           )
         }
       />
@@ -464,6 +524,27 @@ function Vms({ phone }: { phone: boolean }) {
         open={storageOpen}
         onOpenChange={setStorageOpen}
         storage={storage}
+      />
+      <VsHostLayer
+        open={vsHostOpen}
+        onOpenChange={setVsHostOpen}
+        host={vsHost}
+        onMachines={(h) => {
+          setVsHostOpen(false)
+          window.setTimeout(
+            () =>
+              d.go("machines", {
+                cluster: d.many ? h.cluster_id : null,
+                node: h.node,
+              }),
+            0,
+          )
+        }}
+      />
+      <VsDatastoreLayer
+        open={vsStoreOpen}
+        onOpenChange={setVsStoreOpen}
+        datastore={vsStore}
       />
     </>
   )
@@ -608,8 +689,8 @@ function Machines({
                   <StatusDot tone={st.dot} />
                   {[
                     g.lock ? lockLabel(g.lock) : st.label,
-                    g.vmid,
-                    g.node,
+                    g.kind === "vmware" ? g.pool : g.vmid,
+                    g.kind === "vmware" ? shortHost(g.node) : g.node,
                     g.ips[0],
                   ]
                     .filter(Boolean)
@@ -630,7 +711,7 @@ function Machines({
       head={[
         { label: "Name" },
         { label: "State" },
-        { label: "Node", className: "hidden @3xl:table-cell" },
+        { label: d.hostWord, className: "hidden @3xl:table-cell" },
         { label: "CPU", className: "hidden @4xl:table-cell" },
         { label: "Memory", className: "hidden @4xl:table-cell" },
         { label: "Address", className: "hidden @5xl:table-cell" },
@@ -658,7 +739,11 @@ function Machines({
                         <GuestTags g={g} />
                       </span>
                       <span className="block truncate text-caption text-muted-foreground">
-                        {kindLabel(g.kind)} {g.vmid}
+                        {g.kind === "vmware"
+                          ? [kindLabel(g.kind), g.pool, g.os]
+                              .filter(Boolean)
+                              .join(" · ")
+                          : `${kindLabel(g.kind)} ${g.vmid}`}
                         {d.many && ` · ${g.cluster_name}`}
                       </span>
                     </span>
@@ -684,7 +769,7 @@ function Machines({
                   <button
                     type="button"
                     onClick={() => onNode(g)}
-                    className="whitespace-nowrap hover:underline"
+                    className="max-w-56 truncate whitespace-nowrap hover:underline"
                   >
                     {g.node}
                   </button>
@@ -696,7 +781,14 @@ function Machines({
                   <CpuUsage cpu={g.cpu} cores={g.cpus} />
                 ) : (
                   <span className="text-ash">
-                    {g.cpus} {g.cpus === 1 ? "core" : "cores"}
+                    {g.cpus}{" "}
+                    {g.kind === "vmware"
+                      ? g.cpus === 1
+                        ? "vCPU"
+                        : "vCPUs"
+                      : g.cpus === 1
+                        ? "core"
+                        : "cores"}
                   </span>
                 ),
               },
@@ -760,7 +852,7 @@ function Nodes({
     return (
       <Empty
         icon={Cpu}
-        title="No nodes answered"
+        title={`No ${d.hostWord.toLowerCase()}s answered`}
         body="Check the clusters' connection on the Clusters tab."
       />
     )
@@ -787,7 +879,9 @@ function Nodes({
         },
         {
           key: "storage",
-          label: "Show its storage",
+          label: d.vsCluster(n.cluster_id)
+            ? "Show its datastores"
+            : "Show its storage",
           icon: <HardDrive />,
           onSelect: () =>
             d.go("storage", {
@@ -796,7 +890,9 @@ function Nodes({
             }),
         },
       ],
-      can(n.cluster_id, "engineer") && n.status === "online"
+      can(n.cluster_id, "engineer") &&
+      n.status === "online" &&
+      !d.vsCluster(n.cluster_id)
         ? [
             {
               key: "new",
@@ -811,11 +907,15 @@ function Nodes({
         ? [
             {
               key: "proxmox",
-              label: "Open in Proxmox",
+              label: platformUiLabel(
+                d.vsCluster(n.cluster_id) ? { kind: "vsphere" } : null,
+              ),
               icon: <ExternalLink />,
               onSelect: () =>
                 window.open(
-                  `${url.replace(/\/+$/, "")}/#v1:0:=node%2F${n.node}`,
+                  d.vsCluster(n.cluster_id)
+                    ? `${url.replace(/\/+$/, "")}/ui/`
+                    : `${url.replace(/\/+$/, "")}/#v1:0:=node%2F${n.node}`,
                   "_blank",
                   "noopener",
                 ),
@@ -839,8 +939,8 @@ function Nodes({
               sub={
                 <span className="flex items-center gap-1.5">
                   <StatusDot tone={st.dot} />
-                  {n.status === "online"
-                    ? `CPU ${Math.round(n.cpu * 100)}% · ${n.running} of ${n.guests} running`
+                  {n.status !== "offline"
+                    ? `${n.status === "maintenance" ? "Maintenance · " : ""}CPU ${Math.round(n.cpu * 100)}% · ${n.running} of ${n.guests} running`
                     : st.label}
                 </span>
               }
@@ -856,7 +956,7 @@ function Nodes({
   return (
     <Table
       head={[
-        { label: "Node" },
+        { label: d.hostWord },
         { label: "CPU" },
         { label: "Memory" },
         { label: "Disk", className: "hidden @4xl:table-cell" },
@@ -866,7 +966,7 @@ function Nodes({
     >
       {d.nodes.map((n) => {
         const st = nodeStatusMeta[n.status]
-        const on = n.status === "online"
+        const on = n.status === "online" || n.status === "maintenance"
         return (
           <Tr
             key={`${n.cluster_id}/${n.node}`}
@@ -882,10 +982,18 @@ function Nodes({
                       <span className="block truncate font-medium">
                         {n.node}
                       </span>
-                      <span className="flex items-center gap-1.5 text-caption text-muted-foreground">
+                      <span className="flex min-w-0 items-center gap-1.5 text-caption text-muted-foreground">
                         <StatusDot tone={st.dot} />
-                        {st.label}
-                        {d.many && ` · ${n.cluster_name}`}
+                        <span className="truncate">
+                          {[
+                            st.label,
+                            n.group,
+                            n.product,
+                            d.many && n.cluster_name,
+                          ]
+                            .filter(Boolean)
+                            .join(" · ")}
+                        </span>
                       </span>
                     </span>
                   </span>
@@ -997,12 +1105,18 @@ function Storages({
   }
   const holds = (s: PVEStorage) =>
     s.content.map((c) => contentLabels[c] ?? c).join(", ")
-  const where = (s: PVEStorage) => (s.shared ? "Every node" : s.node)
+  const where = (s: PVEStorage) => {
+    if (d.vsCluster(s.cluster_id)) {
+      const n = s.hosts?.length ?? 0
+      return n > 1 ? `${n} hosts` : (s.hosts?.[0] ?? s.node)
+    }
+    return s.shared ? "Every node" : s.node
+  }
   const menu = (s: PVEStorage): Item[][] => [
     [
       {
         key: "open",
-        label: "Browse",
+        label: d.vsCluster(s.cluster_id) ? "Details" : "Browse",
         icon: <Database />,
         onSelect: () => onOpen(s),
       },
@@ -1130,9 +1244,9 @@ function Clusters({ d, phone }: { d: Data; phone: boolean }) {
   return (
     <Table
       head={[
-        { label: "Cluster" },
+        { label: "Connection" },
         { label: "State" },
-        { label: "Proxmox", className: "hidden @3xl:table-cell" },
+        { label: "Version", className: "hidden @3xl:table-cell" },
         { label: "Address", className: "hidden @4xl:table-cell" },
         { label: "Checked", className: "hidden @5xl:table-cell" },
       ]}
@@ -1177,7 +1291,7 @@ function Clusters({ d, phone }: { d: Data; phone: boolean }) {
             },
             {
               className: "hidden @3xl:table-cell whitespace-nowrap",
-              node: c.version || <span className="text-ash">—</span>,
+              node: versionLabel(c) || <span className="text-ash">—</span>,
             },
             {
               className:
@@ -1210,18 +1324,22 @@ function Clusters({ d, phone }: { d: Data; phone: boolean }) {
   )
 }
 
+// The platform's mark; dimmed while it doesn't answer.
 function ClusterTile({ c, className }: { c: PVECluster; className?: string }) {
   return (
     <span
       className={cn(
-        "flex size-10 shrink-0 items-center justify-center rounded-lg",
-        c.status === "online"
-          ? "bg-brand-soft text-brand-strong"
-          : "bg-muted text-ash",
+        "flex size-10 shrink-0 items-center justify-center rounded-lg bg-muted",
         className,
       )}
     >
-      <Layers className="size-1/2" />
+      <PlatformLogo
+        kind={c.kind}
+        className={cn(
+          c.kind === "vsphere" ? "w-3/4" : "size-1/2",
+          c.status !== "online" && "opacity-40 grayscale",
+        )}
+      />
     </span>
   )
 }

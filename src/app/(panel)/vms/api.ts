@@ -26,6 +26,7 @@ import type {
   PVEHABody,
   PVEPowerBody,
   PVETestBody,
+  VSphereVM,
 } from "@/lib/services"
 
 export type Timeframe = "hour" | "day" | "week" | "month" | "year"
@@ -69,6 +70,12 @@ export const vmKeys = {
   content: (c: string, node: string, storage: string, content: VolumeContent) =>
     ["pve", c, "storage", node, storage, content] as const,
   serverLink: (serverId: string) => ["pve", "server-link", serverId] as const,
+  // vSphere machines sit beside Proxmox ones, under ["pve", cluster, vmid].
+  vsVm: (c: string, vmid: number) => ["pve", c, vmid, "vsphere"] as const,
+  vsPerf: (c: string, vmid: number, range: Timeframe) =>
+    ["pve", c, vmid, "vsphere", "perf", range] as const,
+  vsEvents: (c: string, vmid: number) =>
+    ["pve", c, vmid, "vsphere", "events"] as const,
 }
 
 export const notFound = (error: Error) =>
@@ -132,6 +139,50 @@ export function useGuest(cluster: string, vmid: number) {
       return row && ({ ...row, partial: true } as unknown as PVEGuestDetail)
     },
     retry,
+  })
+}
+
+// ---- vSphere machines
+
+export function useVsVm(cluster: string, vmid: number, enabled = true) {
+  const queryClient = useQueryClient()
+  return useQuery({
+    queryKey: vmKeys.vsVm(cluster, vmid),
+    queryFn: () => api.virtualMachines.getVsphereVm(cluster, vmid),
+    refetchInterval: DETAIL_POLL,
+    // The list row draws the header at once; the rest fills in.
+    placeholderData: () => {
+      const row = queryClient
+        .getQueryData<{ items: PVEGuest[] }>(vmKeys.guests)
+        ?.items.find((g) => g.cluster_id === cluster && g.vmid === vmid)
+      return row && ({ ...row, partial: true } as unknown as VSphereVM)
+    },
+    retry,
+    enabled,
+  })
+}
+
+export function useVsPerformance(
+  cluster: string,
+  vmid: number,
+  range: Timeframe,
+) {
+  return useQuery({
+    queryKey: vmKeys.vsPerf(cluster, vmid, range),
+    queryFn: () =>
+      api.virtualMachines.getVsphereVmPerformance(cluster, vmid, { range }),
+    // vCenter's real-time samples come every 20 s; the rest every 5 minutes.
+    refetchInterval: range === "hour" ? 20_000 : 300_000,
+    placeholderData: (prev) => prev,
+  })
+}
+
+export function useVsEvents(cluster: string, vmid: number) {
+  return useQuery({
+    queryKey: vmKeys.vsEvents(cluster, vmid),
+    queryFn: () =>
+      api.virtualMachines.listVsphereVmEvents(cluster, vmid, { limit: 200 }),
+    refetchInterval: 15_000,
   })
 }
 
@@ -412,19 +463,32 @@ export function useSetHa(cluster: string, vmid: number) {
   })
 }
 
-export function useLinkServer(cluster: string, vmid: number) {
+export function useLinkServer(
+  cluster: string,
+  vmid: number,
+  kind?: PVEGuest["kind"],
+) {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (serverId: string | null) =>
-      serverId
-        ? api.virtualMachines.linkPveGuest(cluster, vmid, {
-            server_id: serverId,
-          })
-        : api.virtualMachines
+    mutationFn: async (serverId: string | null) => {
+      const vm = api.virtualMachines
+      if (kind === "vmware") {
+        if (serverId)
+          return vm.linkVsphereVm(cluster, vmid, { server_id: serverId })
+        await vm.unlinkVsphereVm(cluster, vmid)
+        return vm.getVsphereVm(cluster, vmid)
+      }
+      return serverId
+        ? vm.linkPveGuest(cluster, vmid, { server_id: serverId })
+        : vm
             .unlinkPveGuest(cluster, vmid)
-            .then(() => api.virtualMachines.getPveGuest(cluster, vmid)),
+            .then(() => vm.getPveGuest(cluster, vmid))
+    },
     onSuccess: (g) => {
-      storeGuest(queryClient, g)
+      if (kind === "vmware") {
+        queryClient.setQueryData(vmKeys.vsVm(cluster, vmid), g)
+        queryClient.invalidateQueries({ queryKey: vmKeys.guests })
+      } else storeGuest(queryClient, g as PVEGuestDetail)
       queryClient.invalidateQueries({ queryKey: ["pve", "server-link"] })
     },
   })

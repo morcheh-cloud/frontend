@@ -26,8 +26,14 @@ import type {
   PVEClusterBody,
   PVETestOutputBody,
 } from "@/lib/services"
+import { cn } from "@/lib/utils"
 import { useSaveCluster, useTestConnection } from "../api"
-import { type ClusterStatus, clusterStatusMeta, StatusDot } from "./meta"
+import {
+  type ClusterStatus,
+  clusterStatusMeta,
+  PlatformLogo,
+  StatusDot,
+} from "./meta"
 
 const FORM_ID = "pve-cluster-form"
 
@@ -35,10 +41,14 @@ const focusOnPointer = (el: HTMLInputElement | null) => {
   if (el && matchMedia("(pointer: fine)").matches) el.focus()
 }
 
+type Kind = "proxmox" | "vsphere"
+
 type Values = {
+  kind: Kind
   name: string
   url: string
   token_id: string
+  username: string
   secret: string
   fingerprint: string
   description: string
@@ -58,13 +68,15 @@ function splitToken(v: Values): Values {
   }
 }
 
-// An address without a port gets Proxmox's 8006.
-function withPort(url: string) {
+// An address without a port gets Proxmox's 8006; vSphere keeps just the
+// scheme and host (its API is /sdk on the same address).
+function withPort(url: string, kind: Kind) {
   const u = url.trim()
   if (!u) return u
   const full = /^[a-z]+:\/\//i.test(u) ? u : `https://${u}`
   try {
     const p = new URL(full)
+    if (kind === "vsphere") return `${p.protocol}//${p.host}`
     if (!p.port && p.protocol === "https:") p.port = "8006"
     return p.toString().replace(/\/$/, "")
   } catch {
@@ -72,26 +84,45 @@ function withPort(url: string) {
   }
 }
 
+export const platformMeta: Record<
+  Kind,
+  { label: string; noun: string; text: string }
+> = {
+  proxmox: {
+    label: "Proxmox VE",
+    noun: "Proxmox cluster",
+    text: "VMs and containers, through an API token",
+  },
+  vsphere: {
+    label: "VMware vSphere",
+    noun: "vCenter",
+    text: "vCenter Server or an ESXi host, with a user and password",
+  },
+}
+
 export function ClusterFormLayer({
   open,
   onOpenChange,
   cluster,
   onSaved,
+  kind: startKind,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
   cluster?: PVECluster
   onSaved: (cluster: PVECluster) => void
+  kind?: Kind
 }) {
   const isMobile = useIsMobile()
   const { admin } = useAccess()
   const save = useSaveCluster()
   const test = useTestConnection()
-  const title = cluster ? `Edit ${cluster.name}` : "Connect a Proxmox cluster"
   const [values, setValues] = useState<Values>(() => ({
+    kind: cluster?.kind ?? startKind ?? "proxmox",
     name: cluster?.name ?? "",
     url: cluster?.url ?? "",
     token_id: cluster?.token_id ?? "",
+    username: cluster?.username ?? "",
     secret: "",
     fingerprint: cluster?.fingerprint ?? "",
     description: cluster?.description ?? "",
@@ -99,6 +130,12 @@ export function ClusterFormLayer({
     allow_internal: cluster?.allow_internal ?? false,
     tunnel_id: cluster?.tunnel_id ?? null,
   }))
+  const vs = values.kind === "vsphere"
+  const title = cluster
+    ? `Edit ${cluster.name}`
+    : vs
+      ? "Connect VMware vSphere"
+      : "Connect a Proxmox cluster"
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [tested, setTested] = useState<PVETestOutputBody | null>(null)
   const focusName = useCallback(focusOnPointer, [])
@@ -112,6 +149,12 @@ export function ClusterFormLayer({
   function missing(v: Values, withName: boolean) {
     const m: Record<string, string> = {}
     if (withName && !v.name.trim()) m.name = "Give it a name"
+    if (v.kind === "vsphere") {
+      if (!v.url.trim()) m.url = "Enter the vCenter's address"
+      if (!v.username.trim()) m.username = "Enter the user Morche logs in as"
+      if (!cluster && !v.secret.trim()) m.secret = "Enter the password"
+      return m
+    }
     if (!v.url.trim()) m.url = "Enter any node's address"
     if (!v.token_id.trim()) m.token_id = "Enter the token's ID"
     else if (!/^[^@\s]+@[^!\s]+![^\s]+$/.test(v.token_id.trim()))
@@ -121,16 +164,20 @@ export function ClusterFormLayer({
   }
 
   function prepared() {
-    const v = splitToken({ ...values, url: withPort(values.url) })
+    const withUrl = { ...values, url: withPort(values.url, values.kind) }
+    const v = values.kind === "vsphere" ? withUrl : splitToken(withUrl)
     if (v !== values) setValues(v)
     return v
   }
 
   function body(v: Values): PVEClusterBody {
     const b: PVEClusterBody = {
+      kind: v.kind,
       name: v.name.trim(),
       url: v.url.trim(),
-      token_id: v.token_id.trim(),
+      ...(v.kind === "vsphere"
+        ? { username: v.username.trim() }
+        : { token_id: v.token_id.trim() }),
       description: v.description.trim(),
       fingerprint: v.fingerprint.trim(),
       tls_skip_verify: v.tls_skip_verify,
@@ -153,8 +200,10 @@ export function ClusterFormLayer({
     const b = body(v)
     test.mutate(
       {
+        kind: b.kind,
         url: b.url,
         token_id: b.token_id,
+        username: b.username,
         secret: b.secret,
         fingerprint: b.fingerprint,
         tls_skip_verify: b.tls_skip_verify,
@@ -169,6 +218,8 @@ export function ClusterFormLayer({
           // A first successful test names the cluster for you.
           if (r.ok && !v.name.trim() && r.cluster_name)
             setValues((x) => ({ ...x, name: r.cluster_name }))
+          else if (r.ok && !v.name.trim() && v.kind === "vsphere")
+            setValues((x) => ({ ...x, name: hostOf(x.url) }))
         },
         onError: failed,
       },
@@ -195,7 +246,7 @@ export function ClusterFormLayer({
           if (cluster) toast.success("Changes saved")
           else if (saved.status === "online")
             toast.success(`Connected ${saved.name}`, {
-              description: `${saved.node_count} node${saved.node_count === 1 ? "" : "s"} · ${saved.guest_count} machines`,
+              description: `${saved.node_count} ${saved.kind === "vsphere" ? "host" : "node"}${saved.node_count === 1 ? "" : "s"} · ${saved.guest_count} machines`,
             })
           else
             toast.warning(`Added ${saved.name}, but it isn't connected`, {
@@ -208,12 +259,23 @@ export function ClusterFormLayer({
     )
   }
 
+  function setKind(kind: Kind) {
+    setValues((v) => ({ ...v, kind }))
+    setErrors({})
+    setTested(null)
+  }
+
   const fields = (
     <>
+      {!cluster && <PlatformPicker value={values.kind} onChange={setKind} />}
       <Field
         label="Address"
         error={errors.url}
-        hint="Any node of the cluster; Morche finds the others. Port 8006 if left out."
+        hint={
+          vs
+            ? "The vCenter Server, or a single ESXi host. Port 443 if left out."
+            : "Any node of the cluster; Morche finds the others. Port 8006 if left out."
+        }
       >
         {(p) => (
           <Input
@@ -221,8 +283,14 @@ export function ClusterFormLayer({
             ref={cluster ? undefined : focusName}
             value={values.url}
             onChange={(e) => set("url", e.target.value)}
-            onBlur={() => values.url.trim() && set("url", withPort(values.url))}
-            placeholder="https://pve1.example.com:8006"
+            onBlur={() =>
+              values.url.trim() && set("url", withPort(values.url, values.kind))
+            }
+            placeholder={
+              vs
+                ? "https://vcenter.example.com"
+                : "https://pve1.example.com:8006"
+            }
             inputMode="url"
             autoCapitalize="none"
             autoCorrect="off"
@@ -235,41 +303,69 @@ export function ClusterFormLayer({
         value={values.tunnel_id}
         onChange={(id) => set("tunnel_id", id)}
         error={errors.tunnel_id}
-        addressHint="The address is the node's as seen from inside it."
+        addressHint={
+          vs
+            ? "The address is the vCenter's as seen from inside it."
+            : "The address is the node's as seen from inside it."
+        }
       />
+      {vs ? (
+        <Field
+          label="User"
+          error={errors.username}
+          hint="A vSphere user for Morche. Read-only is enough to see everything; power, snapshots and the console need a role with those privileges."
+        >
+          {(p) => (
+            <Input
+              {...p}
+              value={values.username}
+              onChange={(e) => set("username", e.target.value)}
+              placeholder="morche@vsphere.local"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
+              autoComplete="off"
+              className="font-mono"
+            />
+          )}
+        </Field>
+      ) : (
+        <Field
+          label="API token ID"
+          error={errors.token_id}
+          hint="Datacenter › Permissions › API Tokens. You can paste the whole user@realm!name=secret here."
+        >
+          {(p) => (
+            <Input
+              {...p}
+              value={values.token_id}
+              onChange={(e) => set("token_id", e.target.value)}
+              onBlur={() => setValues(splitToken)}
+              placeholder="root@pam!morche"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
+              autoComplete="off"
+              className="font-mono"
+            />
+          )}
+        </Field>
+      )}
       <Field
-        label="API token ID"
-        error={errors.token_id}
-        hint="Datacenter › Permissions › API Tokens. You can paste the whole user@realm!name=secret here."
-      >
-        {(p) => (
-          <Input
-            {...p}
-            value={values.token_id}
-            onChange={(e) => set("token_id", e.target.value)}
-            onBlur={() => setValues(splitToken)}
-            placeholder="root@pam!morche"
-            autoCapitalize="none"
-            autoCorrect="off"
-            spellCheck={false}
-            autoComplete="off"
-            className="font-mono"
-          />
-        )}
-      </Field>
-      <Field
-        label="Secret"
+        label={vs ? "Password" : "Secret"}
         error={errors.secret}
         hint={
           cluster
-            ? "Leave blank to keep the saved secret."
-            : "Shown once when the token is made. Stored encrypted."
+            ? `Leave blank to keep the saved ${vs ? "password" : "secret"}.`
+            : vs
+              ? "Stored encrypted; it never comes back to the browser."
+              : "Shown once when the token is made. Stored encrypted."
         }
       >
         {(p) => (
           <SecretInput
             {...p}
-            label="secret"
+            label={vs ? "password" : "secret"}
             value={values.secret}
             onChange={(e) => set("secret", e.target.value)}
             placeholder={cluster ? "Saved, leave blank to keep" : ""}
@@ -280,14 +376,18 @@ export function ClusterFormLayer({
       <Field
         label="Name"
         error={errors.name}
-        hint="How it shows in Morche. Test connection fills in the cluster's own name."
+        hint={
+          vs
+            ? "How it shows in Morche. Test connection fills in the datacenter's name."
+            : "How it shows in Morche. Test connection fills in the cluster's own name."
+        }
       >
         {(p) => (
           <Input
             {...p}
             value={values.name}
             onChange={(e) => set("name", e.target.value)}
-            placeholder="Office cluster"
+            placeholder={vs ? "Datacenter vCenter" : "Office cluster"}
             autoComplete="off"
           />
         )}
@@ -295,7 +395,7 @@ export function ClusterFormLayer({
       <Field
         label="Certificate fingerprint"
         error={errors.fingerprint}
-        hint="SHA-256 of the node's certificate. Pins a self-signed certificate safely; Test connection offers it."
+        hint={`SHA-256 of the ${vs ? "vCenter's" : "node's"} certificate. Pins a self-signed certificate safely; Test connection offers it.`}
       >
         {(p) => (
           <Input
@@ -353,7 +453,12 @@ export function ClusterFormLayer({
     </Button>
   )
   const testResult = tested && (
-    <TestResult result={tested} pinned={values.fingerprint} onTrust={trust} />
+    <TestResult
+      result={tested}
+      kind={values.kind}
+      pinned={values.fingerprint}
+      onTrust={trust}
+    />
   )
 
   if (isMobile) {
@@ -373,7 +478,7 @@ export function ClusterFormLayer({
               Cancel
             </Button>
             <span aria-hidden className="truncate text-body font-medium">
-              {cluster ? "Edit cluster" : "Add cluster"}
+              {cluster ? "Edit connection" : "Connect"}
             </span>
             <Button
               type="submit"
@@ -408,8 +513,9 @@ export function ClusterFormLayer({
         <SheetHeader className="border-b border-border px-6 py-4">
           <SheetTitle className="text-body">{title}</SheetTitle>
           <SheetDescription>
-            Reached through its API with a token. Nothing is installed on the
-            nodes.
+            {vs
+              ? "Reached through the vSphere API with a user. Nothing is installed on the hosts."
+              : "Reached through its API with a token. Nothing is installed on the nodes."}
           </SheetDescription>
         </SheetHeader>
         <form
@@ -477,12 +583,64 @@ function CheckRow({
   )
 }
 
+function hostOf(url: string) {
+  try {
+    return new URL(/^[a-z]+:\/\//i.test(url) ? url : `https://${url}`).hostname
+  } catch {
+    return url
+  }
+}
+
+function PlatformPicker({
+  value,
+  onChange,
+}: {
+  value: Kind
+  onChange: (kind: Kind) => void
+}) {
+  return (
+    <fieldset
+      aria-label="Platform"
+      className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-2"
+    >
+      {(Object.keys(platformMeta) as Kind[]).map((k) => {
+        const m = platformMeta[k]
+        const on = value === k
+        return (
+          <button
+            key={k}
+            type="button"
+            aria-pressed={on}
+            onClick={() => onChange(k)}
+            className={cn(
+              "flex min-w-0 items-start gap-2.5 rounded-lg border p-3 text-start outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
+              on
+                ? "border-brand bg-brand-soft"
+                : "border-border hover:bg-muted",
+            )}
+          >
+            <PlatformLogo kind={k} className="mt-0.5 size-5" />
+            <span className="min-w-0">
+              <span className="block text-body-sm font-medium">{m.label}</span>
+              <span className="block text-caption text-muted-foreground">
+                {m.text}
+              </span>
+            </span>
+          </button>
+        )
+      })}
+    </fieldset>
+  )
+}
+
 function TestResult({
   result,
+  kind,
   pinned,
   onTrust,
 }: {
   result: PVETestOutputBody
+  kind: Kind
   pinned: string
   onTrust: (fingerprint: string) => void
 }) {
@@ -491,11 +649,15 @@ function TestResult({
   ) as ClusterStatus
   const details: ReactNode[] = []
   if (result.ok) {
-    if (result.version) details.push(`Proxmox VE ${result.version}`)
+    const node = kind === "vsphere" ? "host" : "node"
+    if (result.version)
+      details.push(
+        kind === "vsphere" ? result.version : `Proxmox VE ${result.version}`,
+      )
     details.push(
       result.nodes_online < result.nodes
-        ? `${result.nodes_online} of ${result.nodes} nodes up`
-        : `${result.nodes} node${result.nodes === 1 ? "" : "s"}`,
+        ? `${result.nodes_online} of ${result.nodes} ${node}s up`
+        : `${result.nodes} ${node}${result.nodes === 1 ? "" : "s"}`,
     )
     details.push(`${result.running} of ${result.guests} machines running`)
     details.push(`${result.latency_ms} ms`)
@@ -530,8 +692,10 @@ function TestResult({
               <span className="font-mono break-all text-foreground">
                 {result.fingerprint}
               </span>
-              . Compare it with the one under the node › System › Certificates
-              before trusting it.
+              .{" "}
+              {kind === "vsphere"
+                ? "Compare it with the certificate the vSphere Client shows in your browser before trusting it."
+                : "Compare it with the one under the node › System › Certificates before trusting it."}
             </p>
             <Button
               type="button"

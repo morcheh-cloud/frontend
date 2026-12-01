@@ -593,7 +593,7 @@ export const guides: GuideMeta[] = [
     slug: "virtual-machines",
     title: "Virtual machines",
     summary:
-      "Manage Proxmox VE clusters: VMs and containers, console, hardware, snapshots, backups, cloud-init, firewall, nodes and storage.",
+      "Manage Proxmox VE clusters and VMware vSphere: VMs and containers, console, hardware, snapshots, backups, cloud-init, firewall, nodes and storage.",
     icon: MonitorCog,
     group: "Infrastructure",
     keywords: [
@@ -625,6 +625,13 @@ export const guides: GuideMeta[] = [
       "high availability",
       "ha",
       "api token",
+      "vmware",
+      "vsphere",
+      "vcenter",
+      "esxi",
+      "datastore",
+      "vmware tools",
+      "webmks",
     ],
     routes: [
       "/vms",

@@ -42,6 +42,7 @@ import type {
   PVECluster,
   PVEGuest,
   PVEPowerBody,
+  VSphereSnapshot,
 } from "@/lib/services"
 import {
   useCheckCluster,
@@ -61,14 +62,26 @@ import {
   RollbackDialog,
   SnapshotDialog,
 } from "./guest-dialogs"
-import { guestName, guestState, kindNoun, newVmHref, vmHref } from "./meta"
+import {
+  guestName,
+  guestState,
+  isVSphere,
+  kindNoun,
+  newVmHref,
+  vmHref,
+} from "./meta"
 import { useCanAddCluster, useVmCan } from "./permissions"
+import { VsRevertDialog, VsSnapshotDialog } from "./vsphere-dialogs"
 
 type PowerAction = PVEPowerBody["action"]
 
 // One layer at a time; its data stays while it animates out.
 type Layer =
-  | { kind: "cluster-form"; cluster?: PVECluster }
+  | {
+      kind: "cluster-form"
+      cluster?: PVECluster
+      platform?: PVECluster["kind"]
+    }
   | { kind: "cluster-delete"; cluster: PVECluster; done?: () => void }
   | {
       kind:
@@ -85,10 +98,16 @@ type Layer =
     }
   | { kind: "power"; guest: PVEGuest; action: PowerAction }
   | { kind: "rollback" | "snapshot-delete"; guest: PVEGuest; snapshot: string }
+  | {
+      kind: "vs-revert" | "vs-snapshot-delete"
+      guest: PVEGuest
+      snapshot: VSphereSnapshot
+    }
+  | { kind: "vs-snapshot-delete-all"; guest: PVEGuest }
   | { kind: "restore"; guest: PVEGuest; backup: PVEBackup }
 
 type Actions = {
-  addCluster: () => void
+  addCluster: (platform?: PVECluster["kind"]) => void
   editCluster: (c: PVECluster) => void
   checkCluster: (c: PVECluster) => void
   toggleFavorite: (c: PVECluster) => void
@@ -99,6 +118,10 @@ type Actions = {
   snapshot: (g: PVEGuest) => void
   rollback: (g: PVEGuest, snapshot: string) => void
   deleteSnapshot: (g: PVEGuest, snapshot: string) => void
+  // vSphere snapshots are named by id, and may share names.
+  vsRevert: (g: PVEGuest, snapshot: VSphereSnapshot) => void
+  vsDeleteSnapshot: (g: PVEGuest, snapshot: VSphereSnapshot) => void
+  vsDeleteAllSnapshots: (g: PVEGuest) => void
   backup: (g: PVEGuest) => void
   restore: (g: PVEGuest, backup: PVEBackup) => void
   link: (g: PVEGuest) => void
@@ -193,24 +216,30 @@ export function VmActionsProvider({ children }: { children: ReactNode }) {
   const unlink = useUnlink()
 
   const doPower = (g: PVEGuest, action: PowerAction) =>
-    api.virtualMachines
-      .powerPveGuest(g.cluster_id, g.vmid, { action })
-      .then((job) => {
-        queryClient.invalidateQueries({
-          queryKey: vmKeys.guest(g.cluster_id, g.vmid),
+    (g.kind === "vmware"
+      ? api.virtualMachines.powerVsphereVm(g.cluster_id, g.vmid, {
+          // A suspended vSphere machine resumes by powering on.
+          action: action === "resume" ? "start" : action,
         })
-        return job
+      : api.virtualMachines.powerPveGuest(g.cluster_id, g.vmid, { action })
+    ).then((job) => {
+      queryClient.invalidateQueries({
+        queryKey: ["pve", g.cluster_id, g.vmid],
       })
+      return job
+    })
 
   const actions: Actions = {
-    addCluster: () => show({ kind: "cluster-form" }),
+    addCluster: (platform) => show({ kind: "cluster-form", platform }),
     editCluster: (cluster) => show({ kind: "cluster-form", cluster }),
     checkCluster: (c) =>
       check.mutate(c.id, {
         onSuccess: (r) =>
           r.status === "online"
             ? toast.success(`${r.name} answers`, {
-                description: `Proxmox VE ${r.version}`,
+                description: isVSphere(r)
+                  ? r.version
+                  : `Proxmox VE ${r.version}`,
               })
             : toast.error(`${r.name}: ${r.status_message || r.status}`),
         onError: errorToast,
@@ -232,6 +261,11 @@ export function VmActionsProvider({ children }: { children: ReactNode }) {
     rollback: (guest, snapshot) => show({ kind: "rollback", guest, snapshot }),
     deleteSnapshot: (guest, snapshot) =>
       show({ kind: "snapshot-delete", guest, snapshot }),
+    vsRevert: (guest, snapshot) => show({ kind: "vs-revert", guest, snapshot }),
+    vsDeleteSnapshot: (guest, snapshot) =>
+      show({ kind: "vs-snapshot-delete", guest, snapshot }),
+    vsDeleteAllSnapshots: (guest) =>
+      show({ kind: "vs-snapshot-delete-all", guest }),
     backup: (guest) => show({ kind: "backup", guest }),
     restore: (guest, backup) => show({ kind: "restore", guest, backup }),
     link: (guest) => show({ kind: "link", guest }),
@@ -265,6 +299,7 @@ export function VmActionsProvider({ children }: { children: ReactNode }) {
           open={open}
           onOpenChange={close}
           cluster={l.cluster}
+          kind={l.platform}
           onSaved={() => setOpen(false)}
         />
       )}
@@ -273,7 +308,11 @@ export function VmActionsProvider({ children }: { children: ReactNode }) {
           open={open}
           onOpenChange={close}
           title={`Disconnect ${l.cluster.name}?`}
-          description="Morche forgets the cluster, its token and the links to servers. Nothing changes on Proxmox: every machine keeps running."
+          description={
+            isVSphere(l.cluster)
+              ? "Morche forgets the connection, its login and the links to servers. Nothing changes in vSphere: every machine keeps running."
+              : "Morche forgets the cluster, its token and the links to servers. Nothing changes on Proxmox: every machine keeps running."
+          }
           confirmLabel="Disconnect"
           pending={removeCluster.isPending}
           onConfirm={() =>
@@ -294,9 +333,9 @@ export function VmActionsProvider({ children }: { children: ReactNode }) {
         <ConfirmDialog
           open={open}
           onOpenChange={close}
-          title={`${powerText[l.action].verb} ${guestName(l.guest)}?`}
-          description={powerText[l.action].ask?.(guestName(l.guest))}
-          confirmLabel={powerText[l.action].verb}
+          title={`${powerVerb(l.guest, l.action)} ${guestName(l.guest)}?`}
+          description={powerAsk(l.guest, l.action)}
+          confirmLabel={powerVerb(l.guest, l.action)}
           destructive={!!powerText[l.action].destructive}
           pending={pending}
           onConfirm={() => runJob(() => doPower(l.guest, l.action))}
@@ -340,15 +379,59 @@ export function VmActionsProvider({ children }: { children: ReactNode }) {
           }
         />
       )}
+      {l?.kind === "vs-snapshot-delete" && (
+        <ConfirmDialog
+          open={open}
+          onOpenChange={close}
+          title={`Delete snapshot “${l.snapshot.name}”?`}
+          description="The machine stays as it is now; its changes since the snapshot merge into what came after it. You can no longer go back to this point."
+          confirmLabel="Delete snapshot"
+          pending={pending}
+          onConfirm={() =>
+            runJob(() =>
+              api.virtualMachines.deleteVsphereSnapshot(
+                l.guest.cluster_id,
+                l.guest.vmid,
+                l.snapshot.id,
+              ),
+            )
+          }
+        />
+      )}
+      {l?.kind === "vs-snapshot-delete-all" && (
+        <ConfirmDialog
+          open={open}
+          onOpenChange={close}
+          title={`Delete every snapshot of ${guestName(l.guest)}?`}
+          description="The machine stays as it is now and its disks are consolidated. There's no going back to any earlier point afterwards."
+          confirmLabel="Delete all"
+          pending={pending}
+          onConfirm={() =>
+            runJob(() =>
+              api.virtualMachines.deleteAllVsphereSnapshots(
+                l.guest.cluster_id,
+                l.guest.vmid,
+              ),
+            )
+          }
+        />
+      )}
+      {guestProps && l?.kind === "vs-revert" && (
+        <VsRevertDialog key={key} {...guestProps} snapshot={l.snapshot} />
+      )}
       {guestProps && l?.kind === "clone" && (
         <CloneDialog key={key} {...guestProps} />
       )}
       {guestProps && l?.kind === "migrate" && (
         <MigrateDialog key={key} {...guestProps} />
       )}
-      {guestProps && l?.kind === "snapshot" && (
-        <SnapshotDialog key={key} {...guestProps} />
-      )}
+      {guestProps &&
+        l?.kind === "snapshot" &&
+        (l.guest.kind === "vmware" ? (
+          <VsSnapshotDialog key={key} {...guestProps} />
+        ) : (
+          <SnapshotDialog key={key} {...guestProps} />
+        ))}
       {guestProps && l?.kind === "backup" && (
         <BackupDialog key={key} {...guestProps} />
       )}
@@ -383,8 +466,10 @@ function useUnlink() {
   const queryClient = useQueryClient()
   return {
     mutate: (g: PVEGuest) =>
-      api.virtualMachines
-        .unlinkPveGuest(g.cluster_id, g.vmid)
+      (g.kind === "vmware"
+        ? api.virtualMachines.unlinkVsphereVm(g.cluster_id, g.vmid)
+        : api.virtualMachines.unlinkPveGuest(g.cluster_id, g.vmid)
+      )
         .then(() => {
           toast.success(`${guestName(g)} no longer linked to a server`)
           queryClient.invalidateQueries({ queryKey: ["pve"] })
@@ -395,10 +480,35 @@ function useUnlink() {
 
 // ---- menus
 
-// Proxmox's own UI for a cluster (and a machine in it).
-export const proxmoxUrl = (c: Pick<PVECluster, "url">, g?: PVEGuest) => {
+// The platform's own UI for a cluster (and a machine in it): Proxmox's
+// panel, or the vSphere Client.
+export const proxmoxUrl = (
+  c: Pick<PVECluster, "url"> & Partial<Pick<PVECluster, "kind">>,
+  g?: PVEGuest,
+) => {
   const base = c.url.replace(/\/+$/, "")
+  if (c.kind === "vsphere" || g?.kind === "vmware") return `${base}/ui/`
   return g ? `${base}/#v1:0:=${g.kind}%2F${g.vmid}` : base
+}
+
+export const platformUiLabel = (c?: Pick<PVECluster, "kind"> | null) =>
+  isVSphere(c) ? "Open in vSphere Client" : "Open in Proxmox"
+
+function powerVerb(g: PVEGuest, action: PowerAction) {
+  if (g.kind === "vmware" && action === "stop") return "Power off"
+  if (g.kind === "vmware" && action === "suspend") return "Suspend"
+  return powerText[action].verb
+}
+
+function powerAsk(g: PVEGuest, action: PowerAction) {
+  const n = guestName(g)
+  if (g.kind === "vmware") {
+    if (action === "shutdown")
+      return `VMware Tools asks ${n} to shut down cleanly. Whoever is using it loses the connection.`
+    if (action === "reboot")
+      return `VMware Tools asks ${n} to restart cleanly. It is unreachable for a minute or so.`
+  }
+  return powerText[action].ask?.(n)
 }
 
 export function useClusterMenu() {
@@ -413,7 +523,7 @@ export function useClusterMenu() {
       [
         {
           key: "proxmox",
-          label: "Open in Proxmox",
+          label: platformUiLabel(c),
           icon: <ExternalLink />,
           onSelect: () => window.open(proxmoxUrl(c), "_blank", "noopener"),
         },
@@ -471,6 +581,7 @@ export function useGuestMenu() {
     const owner = can(g.cluster_id, "owner")
     const busy = !!g.lock
     const qemu = g.kind === "qemu"
+    const vs = g.kind === "vmware"
     const url = clusters(g.cluster_id)
 
     const power: Item[] = []
@@ -493,12 +604,20 @@ export function useGuestMenu() {
       if (state === "running") {
         power.push(p("shutdown", "Shut down", <Power />))
         power.push(p("reboot", "Restart", <RotateCcw />))
-        if (qemu) power.push(p("suspend", "Pause", <Pause />))
+        if (qemu || vs)
+          power.push(p("suspend", vs ? "Suspend" : "Pause", <Pause />))
       }
       if (state === "paused") power.push(p("resume", "Resume", <Play />))
       if (state === "running" || state === "paused") {
-        power.push(p("stop", "Stop (force)", <PowerOff />, true))
-        if (qemu && state === "running")
+        power.push(
+          p(
+            "stop",
+            vs ? "Power off (force)" : "Stop (force)",
+            <PowerOff />,
+            true,
+          ),
+        )
+        if ((qemu || vs) && state === "running")
           power.push(p("reset", "Reset", <Zap />, true))
       }
     }
@@ -512,7 +631,7 @@ export function useGuestMenu() {
           icon: <SquareTerminal />,
           onSelect: () => router.push(vmHref(g.cluster_id, g.vmid, "console")),
         })
-      if (state === "template")
+      if (state === "template" && !vs)
         work.push({
           key: "create",
           label: "Create a machine from it",
@@ -521,7 +640,7 @@ export function useGuestMenu() {
             router.push(
               newVmHref({
                 cluster: g.cluster_id,
-                kind: g.kind,
+                kind: g.kind === "lxc" ? "lxc" : "qemu",
                 template: g.vmid,
               }),
             ),
@@ -534,29 +653,30 @@ export function useGuestMenu() {
           disabled: busy,
           onSelect: () => a.snapshot(g),
         })
-      work.push(
-        {
-          key: "backup",
-          label: "Back up now",
-          icon: <HardDriveDownload />,
-          disabled: busy,
-          onSelect: () => a.backup(g),
-        },
-        {
-          key: "clone",
-          label: "Clone",
-          icon: <CopyPlus />,
-          disabled: busy,
-          onSelect: () => a.clone(g),
-        },
-        {
-          key: "migrate",
-          label: "Move to another node",
-          icon: <ArrowRightLeft />,
-          disabled: busy,
-          onSelect: () => a.migrate(g),
-        },
-      )
+      if (!vs)
+        work.push(
+          {
+            key: "backup",
+            label: "Back up now",
+            icon: <HardDriveDownload />,
+            disabled: busy,
+            onSelect: () => a.backup(g),
+          },
+          {
+            key: "clone",
+            label: "Clone",
+            icon: <CopyPlus />,
+            disabled: busy,
+            onSelect: () => a.clone(g),
+          },
+          {
+            key: "migrate",
+            label: "Move to another node",
+            icon: <ArrowRightLeft />,
+            disabled: busy,
+            onSelect: () => a.migrate(g),
+          },
+        )
     }
 
     const more: Item[] = []
@@ -583,14 +703,14 @@ export function useGuestMenu() {
               onSelect: () => a.link(g),
             },
       )
-      if (state !== "template")
+      if (state !== "template" && !vs)
         more.push({
           key: "ha",
           label: g.ha_state ? "High availability…" : "Manage with HA…",
           icon: <HeartPulse />,
           onSelect: () => a.ha(g),
         })
-      if (state === "stopped")
+      if (state === "stopped" && !vs)
         more.push({
           key: "template",
           label: "Make a template",
@@ -603,7 +723,7 @@ export function useGuestMenu() {
       key: "copy-id",
       label: "Copy ID",
       icon: <Copy />,
-      onSelect: () => copy(String(g.vmid), "ID"),
+      onSelect: () => copy(vs ? `vm-${g.vmid}` : String(g.vmid), "ID"),
     })
     if (g.ips[0])
       more.push({
@@ -615,7 +735,7 @@ export function useGuestMenu() {
     if (url)
       more.push({
         key: "proxmox",
-        label: "Open in Proxmox",
+        label: vs ? "Open in vSphere Client" : "Open in Proxmox",
         icon: <ExternalLink />,
         onSelect: () =>
           window.open(proxmoxUrl({ url }, g), "_blank", "noopener"),
@@ -635,7 +755,7 @@ export function useGuestMenu() {
       power,
       work,
       more,
-      owner
+      owner && !vs
         ? [
             {
               key: "delete",

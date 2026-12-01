@@ -377,7 +377,7 @@ function Rules({ saved, items }: { saved: AssetOwnerRule[]; items: Asset[] }) {
                 </div>
                 <Field
                   label="Tags (any of)"
-                  hint="Comma-separated; a server's own tags count"
+                  hint="Comma-separated; a server's own tags count, and so does a VM's vSphere folder or Proxmox pool"
                 >
                   {(p) => (
                     <Input

@@ -51,6 +51,7 @@ import { cn } from "@/lib/utils"
 export const linkedKinds = [
   "server",
   "vm_cluster",
+  "vm_guest",
   "cloud_account",
   "database",
   "storage",
@@ -93,10 +94,17 @@ export const kindMeta: Record<string, KindMeta> = {
     short: "A server Morche manages over SSH.",
   },
   vm_cluster: {
-    label: "Proxmox cluster",
-    plural: "Proxmox clusters",
+    label: "VM platform",
+    plural: "VM platforms",
     icon: MonitorCog,
-    short: "A Proxmox VE cluster linked to Morche.",
+    short: "A Proxmox VE cluster or VMware vCenter linked to Morche.",
+  },
+  vm_guest: {
+    label: "Managed VM",
+    plural: "Managed VMs",
+    icon: Monitor,
+    short:
+      "A machine on a connected Proxmox cluster or vCenter, listed by itself.",
   },
   cloud_account: {
     label: "Cloud account",
@@ -238,6 +246,7 @@ export const kindGroups: {
     kinds: [
       "server",
       "vm_cluster",
+      "vm_guest",
       "cloud_account",
       "virtual_machine",
       "cloud_resource",
@@ -522,6 +531,10 @@ export function sourceHref(a: Asset): string | null {
         : "/proxy"
     case "vm_cluster":
       return "/vms/clusters"
+    case "vm_guest": {
+      const [cluster, vmid] = ref.split("/")
+      return `/vms/${cluster}/${vmid}`
+    }
     case "cloud_account":
       return `/cloud/${ref}`
     case "web_service":
@@ -547,6 +560,7 @@ export function sourceLabel(kind: string) {
     proxy: "Open proxy",
     website: "Open site",
     vm_cluster: "Open clusters",
+    vm_guest: "Open machine",
     cloud_account: "Open account",
     web_service: "Open in Services",
     compose_project: "Open project",
@@ -1003,6 +1017,12 @@ export function passes(
       ...a.tags,
       String(a.facts.host ?? ""),
       String(a.facts.address ?? ""),
+      // A machine's folder, OS, platform and addresses.
+      String(a.facts.folder ?? ""),
+      String(a.facts.os ?? ""),
+      String(a.facts.cluster_name ?? ""),
+      ...(Array.isArray(a.facts.ips) ? a.facts.ips.map(String) : []),
+      ...(Array.isArray(a.facts.tags) ? a.facts.tags.map(String) : []),
       ...(Array.isArray(a.facts.domains) ? a.facts.domains.map(String) : []),
       ...Object.values(a.fields),
     ]

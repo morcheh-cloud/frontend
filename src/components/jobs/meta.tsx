@@ -117,6 +117,7 @@ const icons: Record<string, LucideIcon> = {
   "log-compact": Shrink,
   "pve-task": MonitorCog,
   "pve-create": MonitorUp,
+  "vsphere-task": MonitorCog,
   "automation-run": Zap,
   "registry-deploy": Warehouse,
   "registry-https": FileKey,
@@ -382,8 +383,9 @@ export function canRetry(job: Job) {
     job.kind !== "database-sync" &&
     job.kind !== "database-pitr" &&
     !job.kind.startsWith("log-") &&
-    // A Proxmox task already ran on the cluster: start it again from there.
-    !job.kind.startsWith("pve-")
+    // A Proxmox or vSphere task already ran there: start it again from there.
+    !job.kind.startsWith("pve-") &&
+    job.kind !== "vsphere-task"
   )
 }
 

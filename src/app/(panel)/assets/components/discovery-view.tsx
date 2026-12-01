@@ -47,7 +47,7 @@ const kindIcon: Record<string, LucideIcon> = {
 
 const kindLabel: Record<string, string> = {
   database: "Databases nobody added",
-  virtual_machine: "Proxmox machines that aren't servers",
+  virtual_machine: "Virtual machines that aren't servers",
   cloud_server: "Cloud servers that aren't servers",
   domain: "Domains not in the inventory",
 }
@@ -295,27 +295,30 @@ function Finding({
               {manage.label}
             </Button>
           )}
-          <Button
-            size="sm"
-            variant="outline"
-            disabled={track.isPending}
-            onClick={() =>
-              track.mutate(x.id, {
-                onSuccess: (a) => {
-                  toast.success(`${a.name} added to the inventory`, {
-                    action: {
-                      label: "Open",
-                      onClick: () => router.push(assetHref(a.id)),
-                    },
-                  })
-                },
-                onError: (e) => toast.error(e.message),
-              })
-            }
-          >
-            <ListPlus />
-            Just list it
-          </Button>
+          {/* Machines on a connected platform are in the inventory already. */}
+          {x.kind !== "virtual_machine" && (
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={track.isPending}
+              onClick={() =>
+                track.mutate(x.id, {
+                  onSuccess: (a) => {
+                    toast.success(`${a.name} added to the inventory`, {
+                      action: {
+                        label: "Open",
+                        onClick: () => router.push(assetHref(a.id)),
+                      },
+                    })
+                  },
+                  onError: (e) => toast.error(e.message),
+                })
+              }
+            >
+              <ListPlus />
+              Just list it
+            </Button>
+          )}
           <Button
             size="sm"
             variant="ghost"

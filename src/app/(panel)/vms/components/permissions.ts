@@ -30,9 +30,10 @@ export function useCanAddCluster() {
   return !!workspace && atLeast(workspaceLevel(workspace.id), "owner")
 }
 
-// Creating a machine: Engineer on at least one cluster's workspace.
+// Creating a machine (Proxmox only): Engineer on at least one Proxmox
+// cluster's workspace.
 export function useCanCreateVm() {
   const can = useVmCan()
   const { data } = useClusters()
-  return !!data?.items.some((c) => can(c, "engineer"))
+  return !!data?.items.some((c) => c.kind !== "vsphere" && can(c, "engineer"))
 }
