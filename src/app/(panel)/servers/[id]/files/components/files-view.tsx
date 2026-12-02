@@ -4,11 +4,9 @@ import { useMemo } from "react"
 
 import { FileBrowser } from "@/components/files/file-browser"
 import type { FileSource, LoginUser } from "@/components/files/source"
-import { api } from "@/lib/api"
+import { api, apiUrl } from "@/lib/api"
 import { useServerPage } from "../../components/server-page"
 import { terminalHref } from "../../terminal/components/use-tabs"
-
-const API_URL = process.env.NEXT_PUBLIC_API_URL ?? ""
 
 export function FilesView() {
   const { server, phone, can } = useServerPage()
@@ -54,12 +52,12 @@ function serverSource(id: string, write: boolean): FileSource {
       for (const p of paths) params.append("path", p)
       if (opts.inline) params.set("inline", "true")
       if (opts.name) params.set("name", opts.name)
-      return `${API_URL}/servers/${id}/files/download?${params}`
+      return `${apiUrl()}/servers/${id}/files/download?${params}`
     },
     uploadUrl: (path, overwrite) => {
       const params = new URLSearchParams({ path })
       if (overwrite) params.set("overwrite", "true")
-      return `${API_URL}/servers/${id}/files/upload?${params}`
+      return `${apiUrl()}/servers/${id}/files/upload?${params}`
     },
     loginUsers: () =>
       f

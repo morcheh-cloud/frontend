@@ -1,12 +1,12 @@
 # syntax=docker/dockerfile:1
 #
 # Morche panel (Next.js, standalone output). Every request runs in the
-# browser, so the backend's public address ends up in the built JavaScript.
-# By default the image is built with a placeholder and docker-entrypoint.sh
-# writes the real address from API_URL when the container starts:
+# browser, which learns the backend's public address from /runtime-config.js,
+# served from API_URL at run time (never cached), so one image works for
+# everyone and changing API_URL takes effect on the next page load:
 #   docker build -t morche-frontend .
 #   docker run -e API_URL=https://api.example.com -p 3200:3200 morche-frontend
-# Or bake one address in (API_URL is then ignored):
+# Or bake a fallback address in (used when API_URL isn't set):
 #   docker build --build-arg NEXT_PUBLIC_API_URL=https://api.example.com .
 
 ARG NODE_VERSION=26.12.1
@@ -27,7 +27,7 @@ FROM node:${NODE_VERSION}-slim AS build
 WORKDIR /app
 ARG PNPM_VERSION
 RUN npm install -g pnpm@${PNPM_VERSION}
-ARG NEXT_PUBLIC_API_URL=__MORCHE_API_URL__
+ARG NEXT_PUBLIC_API_URL=
 ENV NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL} NEXT_TELEMETRY_DISABLED=1
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
@@ -35,11 +35,15 @@ RUN pnpm build
 
 # ---- runtime ------------------------------------------------------------------
 FROM node:${NODE_VERSION}-slim
+ARG NEXT_PUBLIC_API_URL=
 LABEL org.opencontainers.image.source=https://github.com/morcheh-cloud/frontend \
       org.opencontainers.image.title="Morche panel" \
       org.opencontainers.image.description="Web panel for Morche: SSH-based server management and monitoring"
 WORKDIR /app
-ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 PORT=3200 HOSTNAME=0.0.0.0
+# MORCHE_BUILT_API_URL only tells docker-entrypoint.sh whether API_URL may be
+# left out.
+ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 PORT=3200 HOSTNAME=0.0.0.0 \
+    MORCHE_BUILT_API_URL=${NEXT_PUBLIC_API_URL}
 COPY --from=build --chown=node:node /app/.next/standalone ./
 COPY --from=build --chown=node:node /app/.next/static ./.next/static
 COPY --from=build --chown=node:node /app/public ./public

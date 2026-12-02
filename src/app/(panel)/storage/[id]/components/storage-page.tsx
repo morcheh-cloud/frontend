@@ -34,7 +34,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { useBack } from "@/hooks/useBack"
 import { useIsPhone } from "@/hooks/useIsPhone"
 import { useOpen } from "@/hooks/useOpen"
-import { ApiError, api } from "@/lib/api"
+import { ApiError, api, apiUrl } from "@/lib/api"
 import type { Storage } from "@/lib/services"
 import { cn } from "@/lib/utils"
 import { useCheckingStorages, useStorage } from "../../api"
@@ -51,8 +51,6 @@ import {
   BucketActionsProvider,
   useBucketActions,
 } from "./buckets/bucket-actions"
-
-const API_URL = process.env.NEXT_PUBLIC_API_URL ?? ""
 
 const barButton =
   "flex size-11 shrink-0 items-center justify-center rounded-full text-foreground outline-none active:bg-muted"
@@ -434,12 +432,12 @@ function storageSource(
       for (const p of paths) params.append("path", p)
       if (o.inline) params.set("inline", "true")
       if (o.name) params.set("name", o.name)
-      return `${API_URL}/storages/${id}/files/download?${params}`
+      return `${apiUrl()}/storages/${id}/files/download?${params}`
     },
     uploadUrl: (path, overwrite) => {
       const params = new URLSearchParams({ path })
       if (overwrite) params.set("overwrite", "true")
-      return `${API_URL}/storages/${id}/files/upload?${params}`
+      return `${apiUrl()}/storages/${id}/files/upload?${params}`
     },
   }
 }

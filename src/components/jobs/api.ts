@@ -7,7 +7,7 @@ import {
 } from "@tanstack/react-query"
 import { useSyncExternalStore } from "react"
 
-import { type ApiError, api } from "@/lib/api"
+import { type ApiError, api, apiUrl } from "@/lib/api"
 import type { Job } from "@/lib/services"
 
 export const jobKeys = {
@@ -225,6 +225,6 @@ export function refreshAfterJob(qc: QueryClient, job: Job) {
 
 // The stream isn't in the generated client (EventSource can't use it).
 export function jobStreamUrl() {
-  const base = process.env.NEXT_PUBLIC_API_URL || window.location.origin
+  const base = apiUrl() || window.location.origin
   return new URL("/jobs/stream", base).toString()
 }

@@ -13,7 +13,7 @@ import { useRef } from "react"
 
 import { type InsightsRange, timeZone } from "@/components/insights/format"
 import { STATUS_POLL } from "@/components/panel/problems"
-import { API_URL, ApiError, api } from "@/lib/api"
+import { ApiError, api, apiUrl } from "@/lib/api"
 import type {
   Backup,
   BackupPlanBody,
@@ -498,7 +498,7 @@ export const useDeleteBackup = () =>
 export function downloadBackup(id: string, storage?: string) {
   const a = document.createElement("a")
   const q = storage ? `?storage=${encodeURIComponent(storage)}` : ""
-  a.href = `${API_URL || window.location.origin}/database-backups/${id}/download${q}`
+  a.href = `${apiUrl() || window.location.origin}/database-backups/${id}/download${q}`
   a.rel = "noopener"
   document.body.append(a)
   a.click()

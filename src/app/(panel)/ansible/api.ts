@@ -10,7 +10,7 @@ import {
 import { useEffect, useState } from "react"
 
 import usePersistedQuery from "@/hooks/usePersistedQuery"
-import { ApiError, api } from "@/lib/api"
+import { ApiError, api, apiUrl } from "@/lib/api"
 import type {
   AnsibleOutputChunk,
   AnsibleRun,
@@ -315,7 +315,7 @@ const utf8 = new TextEncoder()
 
 // The stream isn't usable through the generated client (EventSource).
 export function runStreamUrl(id: string) {
-  const base = process.env.NEXT_PUBLIC_API_URL || window.location.origin
+  const base = apiUrl() || window.location.origin
   return new URL(`/ansible/runs/${id}/stream`, base).toString()
 }
 

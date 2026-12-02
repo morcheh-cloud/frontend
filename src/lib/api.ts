@@ -1,6 +1,22 @@
 import { Api, type ErrorModel } from "@/lib/services"
 
-export const API_URL = process.env.NEXT_PUBLIC_API_URL ?? ""
+declare global {
+  interface Window {
+    __MORCHE_API_URL__?: string
+  }
+}
+
+// The backend's address. A Docker image learns it when the container starts:
+// /runtime-config.js (never cached) sets window.__MORCHE_API_URL__ from the
+// container's API_URL, so changing it reaches every browser at once. Builds
+// that bake an address in (dev's .env.local) fall back to
+// NEXT_PUBLIC_API_URL. Read it when a request is made, never at module load:
+// the chunks can run before that script.
+export function apiUrl(): string {
+  const runtime =
+    typeof window === "undefined" ? undefined : window.__MORCHE_API_URL__
+  return runtime || process.env.NEXT_PUBLIC_API_URL || ""
+}
 
 export class ApiError extends Error {
   constructor(
@@ -65,10 +81,10 @@ function noteRefusal(url: string, status: number) {
 // Prefer it over apiFetch for endpoints that exist in the spec. Failures throw
 // ApiError, same as apiFetch.
 export const api = new Api({
-  baseUrl: API_URL,
   baseApiParams: { credentials: "include" },
+  // No baseUrl: the client passes the bare path, the address goes on here.
   customFetch: async (input, init) => {
-    const response = await fetch(input, {
+    const response = await fetch(`${apiUrl()}${input}`, {
       ...init,
       headers: withWorkspace(init?.headers),
     })
@@ -90,7 +106,7 @@ export async function apiFetch<T>(
   if (!headers.has("Content-Type")) {
     headers.set("Content-Type", "application/json")
   }
-  const response = await fetch(`${API_URL}${path}`, {
+  const response = await fetch(`${apiUrl()}${path}`, {
     credentials: "include",
     ...init,
     headers,

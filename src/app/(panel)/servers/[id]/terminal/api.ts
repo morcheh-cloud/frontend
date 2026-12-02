@@ -2,7 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 
-import { api } from "@/lib/api"
+import { api, apiUrl } from "@/lib/api"
 import type { TerminalSession } from "@/lib/services"
 
 export const terminalKeys = {
@@ -48,7 +48,7 @@ export function terminalSocketUrl(
   serverId: string,
   params: Record<string, string | number | undefined>,
 ) {
-  const base = process.env.NEXT_PUBLIC_API_URL || window.location.origin
+  const base = apiUrl() || window.location.origin
   const url = new URL(`/servers/${serverId}/terminals/connect`, base)
   url.protocol = url.protocol === "https:" ? "wss:" : "ws:"
   for (const [key, value] of Object.entries(params)) {

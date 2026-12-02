@@ -5,9 +5,8 @@ import { useMemo } from "react"
 
 import type { UsageSource } from "@/components/disk-usage/disk-usage"
 import type { FileSource } from "@/components/files/source"
-import { api } from "@/lib/api"
+import { api, apiUrl } from "@/lib/api"
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL ?? ""
 const seg = encodeURIComponent
 
 export const volumeFilesKey = (server: string, volume: string) =>
@@ -24,7 +23,7 @@ export function volumeSource(
 ): FileSource {
   const d = api.docker
   const v = seg(volume)
-  const base = `${API_URL}/servers/${server}/docker/volumes/${v}/files`
+  const base = `${apiUrl()}/servers/${server}/docker/volumes/${v}/files`
   return {
     key: volumeFilesKey(server, volume),
     noun: "volume",

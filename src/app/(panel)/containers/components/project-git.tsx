@@ -23,7 +23,7 @@ import { Input } from "@/components/ui/input"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Switch } from "@/components/ui/switch"
 import { useOpen } from "@/hooks/useOpen"
-import { API_URL, ApiError, fieldErrors } from "@/lib/api"
+import { ApiError, apiUrl, fieldErrors } from "@/lib/api"
 import type { DockerGitSource, DockerProjectDetails } from "@/lib/services"
 import { cn } from "@/lib/utils"
 import { Empty } from "../../servers/[id]/components/parts"
@@ -263,7 +263,7 @@ export function GitFields({
 
 export const webhookUrl = (token: string) => {
   const base =
-    API_URL || (typeof window === "undefined" ? "" : window.location.origin)
+    apiUrl() || (typeof window === "undefined" ? "" : window.location.origin)
   return `${base.replace(/\/$/, "")}/hooks/docker/${token}`
 }
 

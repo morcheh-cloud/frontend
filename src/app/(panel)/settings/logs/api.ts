@@ -9,7 +9,7 @@ import {
 import { useEffect, useState } from "react"
 
 import { useJobActions } from "@/components/jobs/jobs-provider"
-import { API_URL, api } from "@/lib/api"
+import { api, apiUrl } from "@/lib/api"
 import type {
   Job,
   LogExportBody,
@@ -178,5 +178,5 @@ export function useDeleteArchive() {
 
 // A plain link: the browser streams the zip (the session cookie goes along).
 export function downloadUrl(id: string, copy?: number) {
-  return `${API_URL}/log-archives/${id}/download${copy ? `?copy=${copy}` : ""}`
+  return `${apiUrl()}/log-archives/${id}/download${copy ? `?copy=${copy}` : ""}`
 }

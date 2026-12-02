@@ -12,7 +12,7 @@ import { useEffect, useRef, useState } from "react"
 import { isActive, useJobList } from "@/components/jobs/api"
 import { useJobActions } from "@/components/jobs/jobs-provider"
 import usePersistedQuery from "@/hooks/usePersistedQuery"
-import { ApiError, api } from "@/lib/api"
+import { ApiError, api, apiUrl } from "@/lib/api"
 import type {
   DockerAutoUpdate,
   DockerAutoUpdateBody,
@@ -514,7 +514,7 @@ export function usePrune() {
 }
 
 function streamUrl(path: string, params?: Record<string, string>) {
-  const base = process.env.NEXT_PUBLIC_API_URL || window.location.origin
+  const base = apiUrl() || window.location.origin
   const url = new URL(path, base)
   for (const [k, v] of Object.entries(params ?? {})) url.searchParams.set(k, v)
   return url.toString()

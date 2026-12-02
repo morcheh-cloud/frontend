@@ -6,7 +6,7 @@ import {
   useQueryClient,
 } from "@tanstack/react-query"
 import { useEffect } from "react"
-
+import { apiUrl } from "@/lib/api"
 import type { Server, Stats, StatsProblem } from "@/lib/services"
 
 // How far back the CPU sparkline reaches.
@@ -56,7 +56,7 @@ export function unsupported(problem: StatsProblem) {
 
 // The stream isn't in the generated client (EventSource can't use it).
 function statsStreamUrl(serverId: string) {
-  const base = process.env.NEXT_PUBLIC_API_URL || window.location.origin
+  const base = apiUrl() || window.location.origin
   return new URL(`/servers/${serverId}/stats/stream`, base).toString()
 }
 

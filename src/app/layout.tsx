@@ -61,6 +61,10 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       <head>
         {/* biome-ignore lint/security/noDangerouslySetInnerHtml: our own constant, sets the theme before the first paint */}
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
+        {/* The backend's address, set when the container starts (see
+            apiUrl() in lib/api.ts). Blocking on purpose: it has run before
+            hydration finishes, so before any request. */}
+        <script src="/runtime-config.js" />
       </head>
       <body className="flex min-h-full flex-col">
         <Providers>{children}</Providers>

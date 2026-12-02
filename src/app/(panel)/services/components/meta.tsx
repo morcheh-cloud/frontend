@@ -10,7 +10,7 @@ import { useState } from "react"
 
 import { appIcons, colorOf } from "@/components/palette"
 import { useStoredChoice } from "@/hooks/useStoredChoice"
-import { API_URL } from "@/lib/api"
+import { apiUrl } from "@/lib/api"
 import type { App, AppCategory, AppList } from "@/lib/services"
 import { cn } from "@/lib/utils"
 
@@ -61,7 +61,7 @@ export function AppLogo({
       <span aria-hidden className={cn(box, "border border-border bg-card")}>
         {/* biome-ignore lint/performance/noImgElement: a cookie-authenticated API image, not a static asset */}
         <img
-          src={`${API_URL}${url}`}
+          src={`${apiUrl()}${url}`}
           alt=""
           draggable={false}
           onError={() => setBroken(url)}

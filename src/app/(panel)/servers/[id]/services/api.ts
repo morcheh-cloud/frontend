@@ -8,7 +8,7 @@ import {
 } from "@tanstack/react-query"
 import { useEffect, useState } from "react"
 
-import { type ApiError, api } from "@/lib/api"
+import { type ApiError, api, apiUrl } from "@/lib/api"
 import type {
   LogEntry,
   Service,
@@ -161,7 +161,7 @@ export function useDaemonReload(serverId: string) {
 
 // The stream isn't in the generated client (EventSource can't use it).
 function streamUrl(serverId: string, unit: string, after: string, p: number) {
-  const base = process.env.NEXT_PUBLIC_API_URL || window.location.origin
+  const base = apiUrl() || window.location.origin
   const url = new URL(
     `/servers/${serverId}/services/${seg(unit)}/logs/stream`,
     base,

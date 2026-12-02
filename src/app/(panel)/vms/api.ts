@@ -9,7 +9,7 @@ import {
 
 import { useJobActions } from "@/components/jobs/jobs-provider"
 import { pveClustersQuery, STATUS_POLL } from "@/components/panel/problems"
-import { API_URL, ApiError, api } from "@/lib/api"
+import { ApiError, api, apiUrl } from "@/lib/api"
 import type {
   ErrorModel,
   Job,
@@ -587,7 +587,7 @@ export function uploadToStorage(
   },
 ) {
   const query = new URLSearchParams({ content, filename })
-  const url = `${API_URL}/pve-clusters/${cluster}/nodes/${encodeURIComponent(node)}/storages/${encodeURIComponent(storage)}/upload?${query}`
+  const url = `${apiUrl()}/pve-clusters/${cluster}/nodes/${encodeURIComponent(node)}/storages/${encodeURIComponent(storage)}/upload?${query}`
   return new Promise<Job>((resolve, reject) => {
     const xhr = new XMLHttpRequest()
     xhr.open("PUT", url)
@@ -618,7 +618,7 @@ export function uploadToStorage(
 // The console's websocket (not in the spec): a one-time token from
 // openPveConsole, good for 30 seconds.
 export function consoleSocketUrl(cluster: string, token: string) {
-  const base = API_URL || window.location.origin
+  const base = apiUrl() || window.location.origin
   const url = new URL(
     `${base}/pve-clusters/${cluster}/console/connect`,
     window.location.href,

@@ -1,4 +1,4 @@
-import { API_URL } from "@/lib/api"
+import { apiUrl } from "@/lib/api"
 import type { ApiToken } from "@/lib/services"
 
 // The API's address as a script outside the browser must write it. In
@@ -6,8 +6,8 @@ import type { ApiToken } from "@/lib/services"
 export function apiAddress() {
   const base =
     typeof window === "undefined"
-      ? API_URL
-      : new URL(API_URL || "/", window.location.origin).href
+      ? apiUrl()
+      : new URL(apiUrl() || "/", window.location.origin).href
   return base.replace(/\/+$/, "")
 }
 

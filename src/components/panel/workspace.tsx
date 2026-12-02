@@ -14,7 +14,7 @@ import {
 
 import { appIcons, colorOf } from "@/components/palette"
 import { Button } from "@/components/ui/button"
-import { API_URL, api, setActiveWorkspace } from "@/lib/api"
+import { api, apiUrl, setActiveWorkspace } from "@/lib/api"
 import type { PanelWorkspace } from "@/lib/services"
 import { cn } from "@/lib/utils"
 
@@ -177,7 +177,7 @@ export function WorkspaceAvatar({
       >
         {/* biome-ignore lint/performance/noImgElement: a cookie-authenticated API image, not a static asset */}
         <img
-          src={`${API_URL}${url}`}
+          src={`${apiUrl()}${url}`}
           alt=""
           draggable={false}
           onError={() => setBroken(url)}

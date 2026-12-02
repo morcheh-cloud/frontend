@@ -1,6 +1,6 @@
 import { createSerializer, parseAsString, parseAsStringLiteral } from "nuqs"
 
-import { API_URL } from "@/lib/api"
+import { apiUrl } from "@/lib/api"
 import type {
   DockerAutoUpdate,
   DockerAutoUpdateBody,
@@ -103,7 +103,7 @@ export const candidateMeta: Record<
 
 export const webhookUrl = (token: string) => {
   const base =
-    API_URL || (typeof window === "undefined" ? "" : window.location.origin)
+    apiUrl() || (typeof window === "undefined" ? "" : window.location.origin)
   return `${base.replace(/\/$/, "")}/hooks/docker-update/${token}`
 }
 

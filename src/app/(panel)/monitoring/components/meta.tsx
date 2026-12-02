@@ -35,7 +35,7 @@ import {
 
 import { engineMeta } from "@/app/(panel)/databases/components/meta"
 import { useRouteTab } from "@/hooks/useRouteTab"
-import { API_URL } from "@/lib/api"
+import { apiUrl } from "@/lib/api"
 import type { Beat, MonitorBody, UptimeMonitor } from "@/lib/services"
 import { cn } from "@/lib/utils"
 
@@ -417,7 +417,7 @@ export function uptimeText(p?: number | null) {
 // The address a push monitor waits on.
 export function pushUrl(token: string) {
   const base =
-    API_URL || (typeof window === "undefined" ? "" : window.location.origin)
+    apiUrl() || (typeof window === "undefined" ? "" : window.location.origin)
   return `${base.replace(/\/$/, "")}/push/${token}`
 }
 

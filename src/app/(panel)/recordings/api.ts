@@ -8,7 +8,7 @@ import {
   useQueryClient,
 } from "@tanstack/react-query"
 
-import { ApiError, api } from "@/lib/api"
+import { ApiError, api, apiUrl } from "@/lib/api"
 import type {
   CommandLogEntry,
   CommandLogSettings,
@@ -110,7 +110,7 @@ export function useDeleteRecording() {
 
 // The asciicast file (not JSON, so not through the generated client).
 export function castUrl(id: string) {
-  const base = process.env.NEXT_PUBLIC_API_URL || window.location.origin
+  const base = apiUrl() || window.location.origin
   return new URL(`/terminal-recordings/${id}/cast`, base).toString()
 }
 
@@ -299,7 +299,7 @@ export async function downloadCommandLog(
   // Whose log: the workspace's or the server's name.
   label: string,
 ) {
-  const base = process.env.NEXT_PUBLIC_API_URL || window.location.origin
+  const base = apiUrl() || window.location.origin
   const path =
     "server" in scope
       ? `/servers/${scope.server}/command-log/export`
