@@ -13,6 +13,7 @@ import {
 import { PrivateKeyInput, SecretInput } from "@/components/secret-input"
 import { ReachThrough } from "@/components/tunnels/reach-through"
 import { Button } from "@/components/ui/button"
+import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { fieldErrors } from "@/lib/api"
@@ -47,6 +48,7 @@ type Values = {
   tags: string[]
   description: string
   tunnel_id: string | null
+  keep_connected: boolean
 }
 
 // A new server can start with some fields filled (folder and tags for "Add
@@ -73,6 +75,7 @@ function initialValues(
     tags: server?.tags ?? defaults?.tags ?? [],
     description: server?.description ?? defaults?.description ?? "",
     tunnel_id: server?.tunnel_id ?? null,
+    keep_connected: server?.keep_connected ?? true,
   }
 }
 
@@ -94,6 +97,7 @@ export function toBody(v: Values, favorite?: boolean): ServerBody {
     description: v.description.trim(),
     favorite,
     tunnel_id: v.tunnel_id,
+    keep_connected: v.keep_connected,
   }
 }
 
@@ -211,7 +215,13 @@ export function ServerForm({
   function set<K extends keyof Values>(key: K, value: Values[K]) {
     setValues((v) => ({ ...v, [key]: value }))
     setErrors(({ [key]: _, ...rest }) => rest)
-    if (key !== "name" && key !== "folder_id" && key !== "tags") setTested(null)
+    if (
+      key !== "name" &&
+      key !== "folder_id" &&
+      key !== "tags" &&
+      key !== "keep_connected"
+    )
+      setTested(null)
   }
 
   function validate() {
@@ -361,6 +371,23 @@ export function ServerForm({
         onChange={(v) => set("tunnel_id", v)}
         error={errors.tunnel_id}
       />
+      {/* biome-ignore lint/a11y/noLabelWithoutControl: the Base UI checkbox renders the control inside */}
+      <label className="flex items-start gap-2.5 text-body-sm max-md:min-h-11">
+        <Checkbox
+          checked={values.keep_connected}
+          onCheckedChange={(on) => set("keep_connected", on)}
+          className="mt-0.5"
+        />
+        <span>
+          <span className="font-medium">Stay connected</span>
+          <span className="block text-caption text-muted-foreground">
+            Morche keeps one SSH connection open and checks the server over it,
+            so pages open faster and the server&apos;s login log isn&apos;t
+            filled with a new sign-in every few seconds. Off: it connects for
+            each check and closes after a few idle minutes.
+          </span>
+        </span>
+      </label>
     </Section>
   )
 

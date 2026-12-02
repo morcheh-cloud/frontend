@@ -128,6 +128,12 @@ export function useFacts(server: Server, checking: boolean) {
           }
         : none("Trusted on the first check")),
     },
+    {
+      label: "Connection",
+      value: server.keep_connected
+        ? "Stays connected"
+        : "Connects for each use",
+    },
   ]
 
   const organization: Fact[] = [

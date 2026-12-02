@@ -21054,6 +21054,8 @@ export interface Server {
   hostname: string;
   /** @format uuid */
   id: string;
+  /** Morche keeps one SSH connection open to it all the time and reads its status from that connection, instead of logging in again for every check */
+  keep_connected: boolean;
   /** @format date-time */
   last_checked_at: string | null;
   /**
@@ -21062,7 +21064,7 @@ export interface Server {
    */
   last_seen_at: string | null;
   /**
-   * Time to connect and finish the SSH handshake on the last successful check
+   * Last successful check: the round trip of a keepalive on Morche's open connection, or (no connection open) the time to connect and finish the SSH handshake
    * @format int32
    */
   latency_ms: number | null;
@@ -21119,6 +21121,8 @@ export interface ServerBody {
    * @maxLength 253
    */
   host: string;
+  /** Keep one SSH connection open all the time (status from keepalives on it, no new login for every check). Leave out for on (new servers) or unchanged (update) */
+  keep_connected?: boolean;
   /**
    * @minLength 1
    * @maxLength 64

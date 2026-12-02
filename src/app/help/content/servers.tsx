@@ -169,7 +169,16 @@ ssh-copy-id -i ~/.ssh/morche.pub morche@203.0.113.10
           nobody has the panel open, and the list on screen picks up new
           statuses every 10 seconds. So a server that went down stops showing{" "}
           <UI>Online</UI> within about half a minute (an unreachable server
-          takes up to 15 seconds to time out).
+          takes up to 15 seconds to time out). How it checks depends on{" "}
+          <A href="#stay-connected">Stay connected</A>: on (the default), a
+          keepalive on the open connection; off, a fresh login each time.
+        </P>
+        <P>
+          A server that can&apos;t be reached is tried less and less often (up
+          to every 2 minutes), and one that refused the login or showed a
+          different host key only every 30 minutes, so Morche doesn&apos;t get
+          its address banned. Pressing <UI>Check</UI> always tries at once, and
+          saving new credentials starts over.
         </P>
         <P>
           The red number beside <UI>Servers</UI> in the sidebar (on a phone, on
@@ -182,10 +191,53 @@ ssh-copy-id -i ~/.ssh/morche.pub morche@203.0.113.10
             {
               setting: <C>SERVER_CHECK_INTERVAL</C>,
               value: "15s (the default)",
-              why: "A backend setting (e.g. 1m, 5m; 0 turns background checks off). Every check is an SSH login that lands in the server's auth log; with many servers, or a strict fail2ban, raise it to 1m–5m.",
+              why: "A backend setting (e.g. 1m, 5m; 0 turns background checks off). With Stay connected a check is only a keepalive, so 15s is cheap; for servers with it off every check is an SSH login that lands in the server's auth log: with many of those, or a strict fail2ban, raise it to 1m–5m.",
             },
           ]}
         />
+      </>
+    ),
+  },
+  {
+    id: "stay-connected",
+    title: "Stay connected",
+    body: (
+      <>
+        <P>
+          With <UI>Stay connected</UI> on (the default, in the server&apos;s{" "}
+          <UI>Edit</UI> form under Connection), Morche keeps one SSH connection
+          open to the server all the time. Everything uses it: the terminal,
+          files, containers, every command, and the status check, which is just
+          a keepalive on it instead of a new login.
+        </P>
+        <List>
+          <li>Pages open faster: nothing waits for a handshake and login.</li>
+          <li>
+            The server's auth log and fail2ban don't see a sign-in every 15
+            seconds.
+          </li>
+          <li>
+            The number beside Online is the keepalive's round trip, so it's
+            lower than a full connect used to show.
+          </li>
+          <li>
+            The OS, kernel and hostname are read when the connection opens and
+            once a day (press Check to read them now).
+          </li>
+          <li>
+            If the connection drops (a reboot, the network), the next check
+            opens a new one.
+          </li>
+        </List>
+        <P>
+          Turn it off for a server where a long-lived session isn&apos;t welcome
+          (it shows in <C>who</C> and <C>last</C> as an open session, and uses
+          one sshd process on the server). Then Morche logs in for each check
+          and closes its connection after a few idle minutes.
+        </P>
+        <Tip>
+          The overview&apos;s Connection card says which one a server uses.
+        </Tip>
       </>
     ),
   },
