@@ -118,6 +118,7 @@ export function ComposeAssist({
   showEnv,
   onAdded,
   onDockerRun,
+  ownPorts,
 }: {
   serverId: string
   files: Files
@@ -133,13 +134,18 @@ export function ComposeAssist({
   showEnv: () => void
   onAdded?: (service: string) => void
   onDockerRun: () => void
+  // Host ports this project already publishes (a saved project): they show
+  // as listening on the server, but they're its own, not taken.
+  ownPorts?: Set<string>
 }) {
   const model = readCompose(files.compose)
   const ports = usePorts(serverId).data
   const volumes = useDockerVolumes(serverId, false).data
   const ctx: Ctx = {
     serverPorts: new Set(
-      (ports?.ports ?? []).map((p) => `${p.port}/${p.protocol}`),
+      (ports?.ports ?? [])
+        .map((p) => `${p.port}/${p.protocol}`)
+        .filter((k) => !ownPorts?.has(k)),
     ),
     serverVolumes: new Set((volumes ?? []).map((v) => v.name)),
     defaultRestart,

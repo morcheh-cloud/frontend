@@ -31,10 +31,18 @@ import {
   Notices,
   SheetItems,
 } from "../../servers/[id]/components/parts"
-import { useDockerProject, useProjectStats, useSaveProjectFiles } from "../api"
-import { ComposeFiles } from "./compose-files"
+import {
+  useCheckProject,
+  useDockerProject,
+  useProjectStats,
+  useSaveProjectFiles,
+} from "../api"
+import { type AssistTab, CheckPanel, ComposeAssist } from "./compose-assist"
+import { hostPorts, readCompose } from "./compose-edit"
+import { type ComposeFile, ComposeFiles } from "./compose-files"
 import { ProjectAlerts, useContainerRules } from "./container-alerts"
 import { DeployPanel } from "./deploy-panel"
+import { DockerRunDialog } from "./docker-run-dialog"
 import { EnvPage } from "./env-page"
 import { Dot, envHref } from "./meta"
 import { useDockerCan } from "./permissions"
@@ -58,17 +66,18 @@ import { ProjectEnv } from "./project-env"
 import { ProjectGit } from "./project-git"
 import { ProjectHistory } from "./project-history"
 import { ProjectLogs } from "./project-logs"
+import { CheckResult } from "./project-new-tools"
 import { ProjectOverview, type ProjectTab } from "./project-overview"
 import { ProjectProduction } from "./project-production"
 
 const tabs = [
   "overview",
   "containers",
+  "files",
   "logs",
   "production",
   "alerts",
   "auto-update",
-  "files",
   "environment",
   "history",
   "git",
@@ -466,7 +475,7 @@ const tabLabels: Record<ProjectTab, string> = {
   production: "Production",
   alerts: "Alerts",
   "auto-update": "Auto-update",
-  files: "Files",
+  files: "Compose file",
   environment: "Environment",
   history: "History",
   git: "Git",
@@ -577,7 +586,13 @@ function FilesTab({
   onApply: () => void
 }) {
   const save = useSaveProjectFiles()
+  const check = useCheckProject()
   const [draft, setDraft] = useState<Draft | null>(null)
+  const [file, setFile] = useState<ComposeFile>("compose")
+  const [tab, setTab] = useState<AssistTab>("services")
+  const [checked, setChecked] = useState<string | null>(null)
+  const [runOpen, setRunOpen] = useOpen("docker-run-convert")
+  const [runN, setRunN] = useState(0)
   const [conflict, setConflict] = useState(false)
   const [note, setNote] = useState("")
   const shown: Draft = draft ?? { compose: p.compose, env: p.env }
@@ -614,6 +629,35 @@ function FilesTab({
         },
       },
     )
+
+  // The helper: ports the saved file publishes are this project's own, so
+  // neither its suggestions nor the check count them as taken.
+  const ownPorts = hostPorts(readCompose(p.compose))
+  const signature = JSON.stringify([shown.compose, shown.env])
+  const runCheck = () =>
+    check.mutate(
+      { server: serverId, name: "", compose: shown.compose, env: shown.env },
+      { onSuccess: () => setChecked(signature) },
+    )
+  const result = check.data && {
+    ...check.data,
+    ports: check.data.ports.map((x) =>
+      ownPorts.has(`${x.published}/${x.protocol}`)
+        ? { ...x, in_use: false }
+        : x,
+    ),
+  }
+  const busyPorts = result?.ports.some((x) => x.in_use || x.duplicate)
+  const checkTone = check.error
+    ? ("bad" as const)
+    : result && checked
+      ? !result.ok
+        ? ("bad" as const)
+        : busyPorts
+          ? ("warn" as const)
+          : ("good" as const)
+      : undefined
+  const setFiles = (f: Draft) => setDraft(f)
 
   const notes: Note[] = []
   if (conflict) {
@@ -709,23 +753,92 @@ function FilesTab({
           body="The file this project was made from isn't on the server any more."
         />
       ) : (
-        <ComposeFiles
-          compose={shown.compose}
-          env={shown.env}
-          onCompose={(v) => setDraft({ ...shown, compose: v })}
-          onEnv={(v) => setDraft({ ...shown, env: v })}
-          height={phone ? "55vh" : "calc(100dvh - 17rem)"}
-          aside={
-            !phone && (
-              <>
-                <span className="text-caption text-ash">
-                  {dirty ? "Unsaved changes" : p.files[0]}
-                </span>
-                {buttons}
-              </>
-            )
-          }
-        />
+        <div
+          className={cn(
+            "grid items-start gap-4",
+            !phone && "lg:grid-cols-[minmax(0,1fr)_25rem]",
+          )}
+        >
+          <ComposeFiles
+            compose={shown.compose}
+            env={shown.env}
+            onCompose={(v) => setDraft({ ...shown, compose: v })}
+            onEnv={(v) => setDraft({ ...shown, env: v })}
+            height={phone ? "55vh" : "max(24rem, calc(100dvh - 17rem))"}
+            file={file}
+            onFile={setFile}
+            className="min-w-0"
+            aside={
+              !phone && (
+                <>
+                  <span className="truncate text-caption text-ash">
+                    {dirty ? "Unsaved changes" : p.files[0]}
+                  </span>
+                  {buttons}
+                </>
+              )
+            }
+          />
+          <div className="flex min-h-0 min-w-0 flex-col lg:sticky lg:top-[calc(3rem+1px+1rem)] lg:max-h-[calc(100dvh-3rem-1px-2rem)]">
+            <ComposeAssist
+              serverId={serverId}
+              files={shown}
+              onFiles={setFiles}
+              tab={tab}
+              onTab={setTab}
+              phone={phone}
+              defaultRestart={false}
+              ownPorts={ownPorts}
+              check={
+                <CheckPanel pending={check.isPending} onCheck={runCheck}>
+                  {check.error ? (
+                    <p
+                      role="alert"
+                      className="rounded-lg border border-destructive/40 bg-destructive/5 px-3 py-2 text-body-sm text-destructive"
+                    >
+                      Couldn't check: {check.error.message}
+                    </p>
+                  ) : result && checked ? (
+                    <CheckResult
+                      result={result}
+                      stale={checked !== signature}
+                      onClose={() => {
+                        check.reset()
+                        setChecked(null)
+                      }}
+                    />
+                  ) : undefined}
+                </CheckPanel>
+              }
+              checkTone={checkTone}
+              showEnv={() => setFile("env")}
+              onDockerRun={() => {
+                setRunN((n) => n + 1)
+                setRunOpen(true)
+              }}
+            />
+          </div>
+          <DockerRunDialog
+            key={runN}
+            open={runOpen}
+            onOpenChange={setRunOpen}
+            initial=""
+            replace={false}
+            compose={shown.compose}
+            env={shown.env}
+            onApply={(compose, env, added) => {
+              setDraft({ compose, env })
+              setFile("compose")
+              setRunOpen(false)
+              setTab("services")
+              toast.success(
+                added.length > 1
+                  ? `Added ${added.length} services`
+                  : `Added ${added[0]}`,
+              )
+            }}
+          />
+        </div>
       )}
       {dirty && (
         <Input

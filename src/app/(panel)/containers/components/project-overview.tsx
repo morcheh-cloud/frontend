@@ -293,7 +293,8 @@ function Hero({
     { tab: "alerts", label: "Alerts", icon: BellRing },
     { tab: "auto-update", label: "Auto-update", icon: RefreshCcwDot },
   ]
-  if (canFiles) links.push({ tab: "files", label: "Files", icon: FileCode2 })
+  if (canFiles)
+    links.push({ tab: "files", label: "Compose file", icon: FileCode2 })
 
   return (
     <section
