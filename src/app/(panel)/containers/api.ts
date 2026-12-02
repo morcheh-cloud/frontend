@@ -11,6 +11,7 @@ import { useEffect, useRef, useState } from "react"
 
 import { isActive, useJobList } from "@/components/jobs/api"
 import { useJobActions } from "@/components/jobs/jobs-provider"
+import { useWorkspace } from "@/components/panel/workspace"
 import usePersistedQuery from "@/hooks/usePersistedQuery"
 import { ApiError, api, apiUrl } from "@/lib/api"
 import type {
@@ -137,11 +138,19 @@ function retry(count: number, error: Error) {
   return count < 2
 }
 
+// Every Containers page waits on the fleet to know its environment, and the
+// fleet waits on the slowest server's SSH: kept in IndexedDB (per workspace)
+// so a page opens at once with the last answer while the fresh one loads.
 export function useDockerFleet() {
-  return useQuery({
-    queryKey: dockerKeys.fleet,
+  const ws = useWorkspace().workspace?.id ?? ""
+  return usePersistedQuery({
+    queryKey: [...dockerKeys.fleet, ws],
     queryFn: () => api.containers.listDockerFleet(),
-    refetchInterval: FLEET_POLL,
+    // A server still being read (`checking`) is asked about again soon.
+    refetchInterval: (q) =>
+      q.state.data?.servers.some((s) => s.state === "checking")
+        ? 2_000
+        : FLEET_POLL,
     retry,
   })
 }
@@ -779,8 +788,9 @@ export function useProjectLiveStats(
 
 // --- Compose projects -------------------------------------------------------
 
+// Kept in IndexedDB too: the list shows at once, then refreshes.
 export function useDockerProjects(id: string | undefined, enabled = true) {
-  return useQuery({
+  return usePersistedQuery({
     queryKey: dockerKeys.projects(id ?? ""),
     queryFn: () => api.containers.listDockerProjects(id ?? ""),
     refetchInterval: POLL,

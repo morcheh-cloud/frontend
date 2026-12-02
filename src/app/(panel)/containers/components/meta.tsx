@@ -200,6 +200,11 @@ export const engineStateMeta: Record<
     tone: "muted",
     hint: "The server can't be reached over SSH right now.",
   },
+  checking: {
+    label: "Checking…",
+    tone: "muted",
+    hint: "Morche is still reading this server's engine.",
+  },
 }
 
 export const viaLabel: Record<string, string> = {
@@ -218,6 +223,7 @@ const engineRank: Record<DockerFleetServer["state"], number> = {
   "no-access": 1,
   stopped: 2,
   ready: 3,
+  checking: 4,
   offline: 4,
   "not-installed": 5,
 }

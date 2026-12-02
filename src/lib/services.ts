@@ -8516,14 +8516,15 @@ export interface DockerFleetServer {
    * @format int64
    */
   starting: number;
-  /** The engine's; offline = the server isn't reachable */
+  /** The engine's; offline = the server isn't reachable, checking = not read yet (ask again shortly) */
   state:
     | "ready"
     | "not-installed"
     | "stopped"
     | "no-access"
     | "error"
-    | "offline";
+    | "offline"
+    | "checking";
   /** The server's own status */
   status: string;
   /**
@@ -33001,7 +33002,7 @@ export class Api<
       }),
 
     /**
-     * @description Asks each online server this person can see (8 at a time); `servers` says how each one went, so a server without Docker doesn't fail the list.
+     * @description Asks each online server this person can see (8 at a time, each answer kept a few seconds); waits at most 1.5 s, then a slow server shows its last answer, or `checking` before its first. `servers` says how each one went, so a server without Docker doesn't fail the list.
      *
      * @tags Containers
      * @name ListDockerFleet

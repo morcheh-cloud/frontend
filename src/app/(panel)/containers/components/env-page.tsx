@@ -96,7 +96,13 @@ export function EnvPage({
     )
   } else if (!server) {
     body = <NoEngines />
-  } else if (!anyState && server.state !== "ready") {
+  } else if (
+    !anyState &&
+    server.state !== "ready" &&
+    // Not read yet: the page's own requests start at once and say if the
+    // engine can't be used.
+    server.state !== "checking"
+  ) {
     body = <NotReady env={server} />
   } else {
     body = children({ env: server, phone })
