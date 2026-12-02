@@ -27,7 +27,8 @@ import {
   useJobList,
 } from "./api"
 import { JobDetails } from "./job-details"
-import { doneTitle, placeHref, placeLabel, resultText } from "./meta"
+import { jobToast } from "./job-toast"
+import { canRetry, placeHref, placeLabel } from "./meta"
 
 type JobActions = {
   // Follow a job this tab just started: toast now and when it ends.
@@ -59,6 +60,8 @@ export function JobsProvider({ children }: { children: ReactNode }) {
   const seen = useRef(new Map<string, Job["state"]>())
   const [shown, setShown] = useState<string | null>(null)
   const [open, setOpen] = useOpen("job-details")
+  // conclude() is defined before the actions that hold retry.
+  const retryRef = useRef<((job: Job) => void) | null>(null)
 
   useEffect(() => watchJobs(qc), [qc])
 
@@ -75,6 +78,7 @@ export function JobsProvider({ children }: { children: ReactNode }) {
       refreshAfterJob(qc, job)
       announce(job, {
         details: () => show(job.id),
+        retry: () => retryRef.current?.(job),
         open: (href) => router.push(href),
       })
     },
@@ -103,12 +107,10 @@ export function JobsProvider({ children }: { children: ReactNode }) {
       if (latest && !isActive(latest)) return conclude(latest)
       tracked.current.add(job.id)
       seen.current.set(job.id, job.state)
-      toast(job.title, {
-        id: job.id,
-        description: "Running in the background.",
-        duration: 4000,
-        action: { label: "View", onClick: () => show(job.id) },
-      })
+      jobToast(job, [{ label: "View", onClick: () => show(job.id) }], 6000)
+    }
+    const retry = (job: Job) => {
+      api.jobs.retryJob(job.id).then(track).catch(failure)
     }
     return {
       track,
@@ -119,9 +121,7 @@ export function JobsProvider({ children }: { children: ReactNode }) {
           .then((j) => putJob(qc, j))
           .catch(failure)
       },
-      retry: (job) => {
-        api.jobs.retryJob(job.id).then(track).catch(failure)
-      },
+      retry,
       remove: (job) => {
         api.jobs
           .deleteJob(job.id)
@@ -130,6 +130,10 @@ export function JobsProvider({ children }: { children: ReactNode }) {
       },
     }
   }, [qc, show, conclude])
+
+  useEffect(() => {
+    retryRef.current = actions.retry
+  }, [actions])
 
   return (
     <JobsContext.Provider value={actions}>
@@ -146,32 +150,33 @@ export function JobsProvider({ children }: { children: ReactNode }) {
 
 function announce(
   job: Job,
-  go: { details: () => void; open: (href: string) => void },
+  go: {
+    details: () => void
+    retry: () => void
+    open: (href: string) => void
+  },
 ) {
-  const options = { id: job.id, duration: 8000 }
   if (job.state === "succeeded") {
     const href = placeHref(job)
     const here = href === window.location.pathname + window.location.search
-    toast.success(doneTitle(job.title), {
-      ...options,
-      description: resultText(job) || undefined,
-      action:
-        href && !here
-          ? { label: placeLabel(job), onClick: () => go.open(href) }
-          : undefined,
-    })
+    jobToast(
+      job,
+      href && !here
+        ? [{ label: placeLabel(job), onClick: () => go.open(href) }]
+        : [],
+      8000,
+    )
   } else if (job.state === "canceled") {
-    toast(`Canceled: ${job.title}`, {
-      ...options,
-      description: undefined,
-      action: undefined,
-    })
+    jobToast(job, [], 5000)
   } else {
-    toast.error(job.title, {
-      ...options,
-      description: job.error,
-      action: { label: "Details", onClick: go.details },
-    })
+    jobToast(
+      job,
+      [
+        { label: "Details", onClick: go.details },
+        ...(canRetry(job) ? [{ label: "Try again", onClick: go.retry }] : []),
+      ],
+      15000,
+    )
   }
 }
 
