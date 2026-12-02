@@ -540,7 +540,9 @@ export function useLogFollow(
     setEnd(null)
     setLive(false)
     if (!enabled) return
-    let after = since
+    // Docker's `since` takes the line at that very time too: start just
+    // after the backlog's last line, or it shows twice.
+    let after = since ? nextNano(since) : undefined
     let es: EventSource | null = null
     let closed = false
     let timer = 0
@@ -874,7 +876,9 @@ export function useProjectLogFollow(
     setEnd(null)
     setLive(false)
     if (!enabled) return
-    let after = since
+    // Docker's `since` takes the line at that very time too: start just
+    // after the backlog's last line, or it shows twice.
+    let after = since ? nextNano(since) : undefined
     let es: EventSource | null = null
     let closed = false
     let timer = 0

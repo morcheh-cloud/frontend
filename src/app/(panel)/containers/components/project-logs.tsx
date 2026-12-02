@@ -25,13 +25,13 @@ import {
 import { Skeleton } from "@/components/ui/skeleton"
 import type { DockerProjectLogLine } from "@/lib/services"
 import { cn } from "@/lib/utils"
-import { SearchBox, Segmented } from "../../servers/[id]/components/parts"
+import { SearchBox } from "../../servers/[id]/components/parts"
 import { useProjectLogFollow, useProjectLogs } from "../api"
-import { clock, useStoredFlag } from "./container-logs"
+import { clock, ShowPicker, useStoredFlag } from "./container-logs"
+import { type LogShow, levelClass, logLevel, showsLine } from "./log-level"
 import { Quiet } from "./parts"
 
 const tails = [200, 500, 1000, 2000, 5000] as const
-type Stream = "all" | "stdout" | "stderr"
 
 // Every container of a project in one log, merged by time: the last N lines,
 // then live ones. `service` = show only that service ("" = all of them).
@@ -52,7 +52,7 @@ export function ProjectLogs({
 }) {
   const [tail, setTail] = useState<number>(500)
   const [q, setQ] = useState("")
-  const [stream, setStream] = useState<Stream>("all")
+  const [show, setShow] = useState<LogShow>("all")
   const [follow, setFollow] = useState(true)
   const [wrap, setWrap] = useStoredFlag("morche.containers.logs.wrap", true)
   const [times, setTimes] = useStoredFlag("morche.containers.logs.times", false)
@@ -76,14 +76,16 @@ export function ProjectLogs({
   for (const l of all) counts.set(l.service, (counts.get(l.service) ?? 0) + 1)
   const needle = q.trim().toLowerCase()
   const scoped = service ? all.filter((l) => l.service === service) : all
-  const shown = scoped.filter(
-    (l) =>
-      (stream === "all" || l.stream === stream) &&
-      (!needle ||
-        stripAnsi(l.text).toLowerCase().includes(needle) ||
-        l.container.toLowerCase().includes(needle)),
-  )
-  const errors = scoped.filter((l) => l.stream === "stderr").length
+  const levels = scoped.map((l) => logLevel(l.text))
+  const shown = scoped
+    .map((l, i) => ({ ...l, level: levels[i] }))
+    .filter(
+      (l) =>
+        showsLine(show, l) &&
+        (!needle ||
+          stripAnsi(l.text).toLowerCase().includes(needle) ||
+          l.container.toLowerCase().includes(needle)),
+    )
   const width = Math.min(18, Math.max(4, ...names.map((n) => n.length)))
 
   // Stick to the bottom while the person is there.
@@ -210,27 +212,11 @@ export function ProjectLogs({
   )
 
   const streamPicker = (
-    <Segmented
-      label="Output"
-      items={[
-        { value: "all", label: "All" },
-        { value: "stdout", label: "Output" },
-        {
-          value: "stderr",
-          label: (
-            <>
-              Errors
-              {errors > 0 && (
-                <span className="ms-1 text-muted-foreground tabular-nums">
-                  {errors}
-                </span>
-              )}
-            </>
-          ),
-        },
-      ]}
-      value={stream}
-      onChange={setStream}
+    <ShowPicker
+      value={show}
+      onChange={setShow}
+      lines={scoped}
+      levels={levels}
     />
   )
 
@@ -324,12 +310,7 @@ export function ProjectLogs({
                     {l.service || l.container}
                   </button>
                 )}
-                <span
-                  className={cn(
-                    "min-w-0",
-                    l.stream === "stderr" && "text-destructive",
-                  )}
-                >
+                <span className={cn("min-w-0", levelClass(l.level))}>
                   <AnsiText text={l.text} />
                 </span>
               </div>

@@ -506,7 +506,9 @@ export const containers: GuideSection[] = [
           Beside the editor (under it on phones) the helper reads the compose
           file as you type and lays it out in tabs. Everything it adds is
           written into the YAML, where you can read and change it; comments and
-          your own layout stay as they are.
+          your own layout stay as they are. A saved project's{" "}
+          <UI>Compose file</UI> tab has the same helper; its ports already
+          published don't count as taken.
         </P>
         <Table
           head={["Tab", "What it does"]}
@@ -744,8 +746,8 @@ export const containers: GuideSection[] = [
           rows={[
             ["Search", "Keeps lines with the text (or from that container)"],
             [
-              "All · Output · Errors",
-              "Errors = what the containers wrote to stderr",
+              "All · Errors · Warnings · stderr",
+              "Errors and Warnings go by what the line says (ERROR, level=warn, [error], panic…), not the stream: many programs write every line to stderr. stderr = that stream as is",
             ],
             ["Last 500", "How many earlier lines to load (200 to 5,000)"],
             ["Pause / Follow", "Stops or resumes the live lines"],
@@ -915,8 +917,9 @@ export const containers: GuideSection[] = [
         </Warn>
         <Tip>
           Only services written in the project's first compose file can be
-          edited here; with several files, change the others in <UI>Files</UI>.
-          A compose file with a YAML problem must be fixed there first.
+          edited here; with several files, change the others in{" "}
+          <UI>Compose file</UI>. A compose file with a YAML problem must be
+          fixed there first.
         </Tip>
       </>
     ),
@@ -2253,7 +2256,7 @@ location / {
             ],
             [
               <UI key="l">Logs</UI>,
-              "The last 100–5000 lines, then new ones live. Search, show only errors (stderr), wrap, times, download.",
+              "The last 100–5000 lines, then new ones live. Search, show only errors or warnings (read from the line, not the stream) or the raw stderr, wrap, times, download.",
             ],
             [
               <UI key="s">Live stats</UI>,
@@ -2900,7 +2903,7 @@ location / {
             <UI>Templates</UI> › pick one › <UI>Deploy</UI>. Change the
             passwords in the <C>.env</C>, leave <UI>Start after creating</UI> on
             and press <UI>Create and start</UI>. The project then shows in{" "}
-            <UI>Projects</UI>; its <UI>Files</UI> tab edits it later.
+            <UI>Projects</UI>; its <UI>Compose file</UI> tab edits it later.
           </P>
         </Example>
         <Example title="Keep images current every week">

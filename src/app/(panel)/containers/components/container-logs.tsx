@@ -29,11 +29,16 @@ import type {
 import { cn } from "@/lib/utils"
 import { SearchBox, Segmented } from "../../servers/[id]/components/parts"
 import { useDockerLogs, useLogFollow } from "../api"
+import {
+  type LogLevel,
+  type LogShow,
+  levelClass,
+  logLevel,
+  showsLine,
+} from "./log-level"
 import { Quiet } from "./parts"
 
 const tails = [100, 500, 1000, 5000] as const
-const streams = ["all", "stdout", "stderr"] as const
-type Stream = (typeof streams)[number]
 
 function readStored(key: string, fallback: boolean) {
   try {
@@ -84,7 +89,7 @@ export function ContainerLogs({
 }) {
   const [tail, setTail] = useState<number>(500)
   const [q, setQ] = useState("")
-  const [stream, setStream] = useState<Stream>("all")
+  const [show, setShow] = useState<LogShow>("all")
   const [follow, setFollow] = useState(true)
   const [wrap, setWrap] = useStoredFlag("morche.containers.logs.wrap", true)
   const [times, setTimes] = useStoredFlag("morche.containers.logs.times", false)
@@ -99,13 +104,15 @@ export function ContainerLogs({
   )
 
   const all: DockerLogLine[] = (backlog.data?.lines ?? []).concat(live.lines)
+  const levels = all.map((l) => logLevel(l.text))
   const needle = q.trim().toLowerCase()
-  const shown = all.filter(
-    (l) =>
-      (stream === "all" || l.stream === stream) &&
-      (!needle || stripAnsi(l.text).toLowerCase().includes(needle)),
-  )
-  const errors = all.filter((l) => l.stream === "stderr").length
+  const shown = all
+    .map((l, i) => ({ ...l, level: levels[i] }))
+    .filter(
+      (l) =>
+        showsLine(show, l) &&
+        (!needle || stripAnsi(l.text).toLowerCase().includes(needle)),
+    )
 
   // Stick to the bottom while the person is there.
   const box = useRef<HTMLDivElement>(null)
@@ -218,28 +225,7 @@ export function ContainerLogs({
   )
 
   const streamPicker = (
-    <Segmented
-      label="Output"
-      items={[
-        { value: "all", label: "All" },
-        { value: "stdout", label: "Output" },
-        {
-          value: "stderr",
-          label: (
-            <>
-              Errors
-              {errors > 0 && (
-                <span className="ms-1 text-muted-foreground tabular-nums">
-                  {errors}
-                </span>
-              )}
-            </>
-          ),
-        },
-      ]}
-      value={stream}
-      onChange={setStream}
-    />
+    <ShowPicker value={show} onChange={setShow} lines={all} levels={levels} />
   )
 
   let body: ReactNode
@@ -279,7 +265,7 @@ export function ContainerLogs({
                 className={cn(
                   "flex gap-3 leading-5",
                   wrap ? "break-all whitespace-pre-wrap" : "whitespace-pre",
-                  l.stream === "stderr" && "text-destructive",
+                  levelClass(l.level),
                 )}
               >
                 {times && (
@@ -355,5 +341,65 @@ export function ContainerLogs({
       </div>
       {body}
     </div>
+  )
+}
+
+function Count({ n }: { n: number }) {
+  if (n === 0) return null
+  return <span className="ms-1 text-muted-foreground tabular-nums">{n}</span>
+}
+
+// All / Errors / Warnings by what each line says (see `logLevel`), plus the
+// raw stderr stream for programs that use it on purpose.
+export function ShowPicker({
+  value,
+  onChange,
+  lines,
+  levels,
+}: {
+  value: LogShow
+  onChange: (v: LogShow) => void
+  lines: { stream?: string }[]
+  levels: (LogLevel | null)[]
+}) {
+  const errors = levels.filter((l) => l === "error").length
+  const warnings = levels.filter((l) => l === "warn").length
+  const stderr = lines.filter((l) => l.stream === "stderr").length
+  return (
+    <Segmented
+      label="Show"
+      items={[
+        { value: "all", label: "All" },
+        {
+          value: "errors",
+          label: (
+            <>
+              Errors
+              <Count n={errors} />
+            </>
+          ),
+        },
+        {
+          value: "warnings",
+          label: (
+            <>
+              Warnings
+              <Count n={warnings} />
+            </>
+          ),
+        },
+        {
+          value: "stderr",
+          label: (
+            <span title="What the program wrote to its error stream. Many programs write every line there, so it isn't always an error.">
+              stderr
+              <Count n={stderr} />
+            </span>
+          ),
+        },
+      ]}
+      value={value}
+      onChange={onChange}
+    />
   )
 }
