@@ -218,7 +218,8 @@ export function readCompose(text: string): ComposeModel {
     const n = obj(raw)
     return {
       key,
-      name: str(n.name) ?? key,
+      // `external: {name: x}` is the older way of naming it.
+      name: str(n.name) ?? str(obj(n.external).name) ?? key,
       external: n.external === true || !!obj(n.external).name,
       internal: n.internal === true,
       driver: str(n.driver),
@@ -228,7 +229,7 @@ export function readCompose(text: string): ComposeModel {
     const v = obj(raw)
     return {
       key,
-      name: str(v.name) ?? key,
+      name: str(v.name) ?? str(obj(v.external).name) ?? key,
       external: v.external === true || !!obj(v.external).name,
     }
   })

@@ -227,18 +227,25 @@ export function ComposeAssist({
             onClick={() => onTab(t.value)}
             className={cn(
               "relative flex h-11 shrink-0 items-center text-body-sm",
-              phone ? "gap-1.5 px-2.5" : "grow justify-center gap-1 px-1.5",
+              phone
+                ? "gap-1.5 px-2.5"
+                : "min-w-0 shrink grow justify-center gap-1 px-1",
               "whitespace-nowrap text-muted-foreground outline-none after:absolute after:inset-x-2 after:bottom-0 after:h-0.5 after:rounded-full hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 aria-selected:font-medium aria-selected:text-foreground aria-selected:after:bg-brand",
             )}
           >
-            {t.label}
+            <span className={cn(!phone && "truncate")}>{t.label}</span>
             {t.count !== undefined && t.count > 0 && (
               <span
                 className={cn(
-                  "rounded-full px-1.5 text-caption tabular-nums",
+                  "text-caption tabular-nums",
+                  phone && "rounded-full px-1.5",
                   t.tone === "warn"
-                    ? "bg-warning/15 text-warning"
-                    : "bg-muted text-muted-foreground",
+                    ? phone
+                      ? "bg-warning/15 text-warning"
+                      : "font-medium text-warning"
+                    : phone
+                      ? "bg-muted text-muted-foreground"
+                      : "text-ash",
                 )}
               >
                 {t.count}
@@ -248,7 +255,7 @@ export function ComposeAssist({
               <span
                 aria-hidden
                 className={cn(
-                  "size-1.5 rounded-full",
+                  "size-1.5 shrink-0 rounded-full",
                   t.tone === "good"
                     ? "bg-success"
                     : t.tone === "warn"
@@ -1203,13 +1210,19 @@ function NetworksPanel({ serverId, files, onFiles, model }: Common) {
         .map((s) => detachNetwork(s.name, key)),
       removeNetwork(key),
     )
-  const join = (n: string) =>
+  // A network the file already has (by its real name, or by a key a service
+  // lists) is only joined, never declared a second time under another key.
+  const join = (n: string) => {
+    const key = model.networks.find((x) => x.name === n)?.key ?? n
     change(
-      declareNetwork(n, { external: true }),
-      ...(model.services.length === 1
-        ? [attachNetwork(model.services[0].name, n)]
+      ...(keys.has(key) ? [] : [declareNetwork(key, { external: true })]),
+      ...(model.services.length === 1 &&
+      !model.services[0].networkMode &&
+      !model.services[0].networks?.includes(key)
+        ? [attachNetwork(model.services[0].name, key)]
         : []),
     )
+  }
 
   return (
     <>
