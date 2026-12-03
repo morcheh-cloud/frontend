@@ -8,6 +8,7 @@ import {
 } from "@tanstack/react-query"
 
 import { isActive, useJobList } from "@/components/jobs/api"
+import usePersistedQuery from "@/hooks/usePersistedQuery"
 import { type ApiError, api } from "@/lib/api"
 import type {
   Job,
@@ -32,10 +33,14 @@ export const packageKeys = {
 
 // One SSH round trip: every installed package with its update, plus the
 // manager's state (reboot needed, automatic updates, cache size).
+// The package manager takes seconds to list everything, so the last answer
+// is kept in IndexedDB: the page opens at once with it (Refresh spins)
+// while the server is asked again.
 export function usePackages(serverId: string) {
-  return useQuery({
+  return usePersistedQuery({
     queryKey: packageKeys.overview(serverId),
     queryFn: () => api.packages.getPackages(serverId),
+    ttl: 7 * 24 * 60 * 60 * 1000,
     staleTime: 30_000,
     refetchOnWindowFocus: false,
   })

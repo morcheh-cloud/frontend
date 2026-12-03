@@ -27,7 +27,7 @@ import { useOpen } from "@/hooks/useOpen"
 import { formatSize } from "@/lib/format"
 import type { Database, Server } from "@/lib/services"
 import { cn } from "@/lib/utils"
-import { useCheckingDatabases, useDatabases } from "../api"
+import { useCheckingDatabases, useDatabaseInsights, useDatabases } from "../api"
 import { useDatabaseActions } from "./database-actions"
 import {
   CardsSkeleton,
@@ -68,6 +68,8 @@ function List({ server, phone }: { server?: Server; phone: boolean }) {
     ? can.viaServer(server.id, server.workspace_id)
     : can.any
   const list = useDatabases(server?.id)
+  // The cards' 24 h numbers, asked for beside the list instead of after it.
+  useDatabaseInsights("24h")
   const checking = useCheckingDatabases()
   const { filters, setFilters } = useDatabasesFilters()
   // Insights live on the Databases page only, not on a server's tab.

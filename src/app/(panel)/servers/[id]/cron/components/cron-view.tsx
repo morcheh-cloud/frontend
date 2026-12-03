@@ -70,7 +70,8 @@ export function CronView() {
         : query.data,
     [query.data, engineer],
   )
-  const history = useCronHistory(server.id, Boolean(data) && seesHistory)
+  // Beside the table, not after it: both are seconds-long reads of the server.
+  const history = useCronHistory(server.id, seesHistory)
   const clock = useMemo(
     () => (data ? serverClock(data, query.dataUpdatedAt) : null),
     [data, query.dataUpdatedAt],

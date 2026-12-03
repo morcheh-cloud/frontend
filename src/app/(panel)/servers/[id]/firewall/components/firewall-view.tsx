@@ -40,7 +40,7 @@ import {
 } from "../../components/parts"
 import { SectionActions } from "../../components/section-actions"
 import { useServerPage } from "../../components/server-page"
-import { portKeys } from "../../ports/api"
+import { portKeys, usePorts } from "../../ports/api"
 import {
   firewallKeys,
   useContainerAccess,
@@ -82,6 +82,10 @@ function Firewall() {
   const { server, phone } = useServerPage()
   const qc = useQueryClient()
   const query = useFirewall(server.id)
+  // Asked for beside the firewall, not after it: each is its own trip to
+  // the server, and the page reads them as soon as the firewall answers.
+  useContainerAccess(server.id)
+  usePorts(server.id)
   const fetching = useIsFetching({ queryKey: firewallKeys.all(server.id) }) > 0
   const o = query.data
 

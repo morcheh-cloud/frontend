@@ -8,6 +8,7 @@ import {
 } from "@tanstack/react-query"
 import { useEffect, useState } from "react"
 
+import usePersistedQuery from "@/hooks/usePersistedQuery"
 import { type ApiError, api, apiUrl } from "@/lib/api"
 import type {
   LogEntry,
@@ -32,10 +33,14 @@ const seg = (unit: string) => encodeURIComponent(unit)
 
 // One SSH round trip: every service unit with its state, boot setting and
 // usage.
+// Reading every unit takes seconds on a busy server, so the last list is
+// kept in IndexedDB: the page opens at once with it (Refresh spins) while
+// the server is asked again.
 export function useServices(serverId: string) {
-  return useQuery({
+  return usePersistedQuery({
     queryKey: servicesKeys.overview(serverId),
     queryFn: () => api.services.listServices(serverId),
+    ttl: 7 * 24 * 60 * 60 * 1000,
     staleTime: 15_000,
     refetchOnWindowFocus: false,
   })

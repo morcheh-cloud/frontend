@@ -117,7 +117,7 @@ function Project({
   const can = useDockerCan(id, env.workspace_id)
   const deploy = useProjectDeploy(id, query.data)
   // While a deploy runs, containers appear by the second.
-  const statsQuery = useProjectStats(id, true, !!deploy?.active)
+  const statsQuery = useProjectStats(id, true, !!deploy?.active, name)
   const alerts = useContainerRules({
     server: { id, name: env.name },
     project: name,

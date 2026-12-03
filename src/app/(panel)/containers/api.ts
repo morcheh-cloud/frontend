@@ -67,7 +67,10 @@ export const dockerKeys = {
   projectScan: (id: string) => ["docker", id, "project-scan"] as const,
   project: (id: string, name: string) =>
     ["docker", id, "project", name] as const,
-  projectStats: (id: string) => ["docker", id, "project-stats"] as const,
+  projectStats: (id: string, project?: string) =>
+    project
+      ? (["docker", id, "project-stats", project] as const)
+      : (["docker", id, "project-stats"] as const),
   report: (id: string) => ["docker", id, "report"] as const,
   projectLogs: (id: string, name: string, tail: number) =>
     ["docker", id, "project-logs", name, tail] as const,
@@ -812,14 +815,21 @@ export function useDockerProject(id: string, name: string) {
 // network, health, restarts, a short history). Measuring takes a couple of
 // seconds on the server, so this polls gently.
 // fast: a deploy is running, so containers come and go by the second.
+// project: only that project's numbers (a project page): the whole server's
+// answer carries every project's history and runs to hundreds of KB.
 export function useProjectStats(
   id: string | undefined,
   enabled = true,
   fast = false,
+  project?: string,
 ) {
   return useQuery({
-    queryKey: dockerKeys.projectStats(id ?? ""),
-    queryFn: () => api.containers.dockerProjectStats(id ?? ""),
+    queryKey: dockerKeys.projectStats(id ?? "", project),
+    queryFn: () =>
+      api.containers.dockerProjectStats(
+        id ?? "",
+        project ? { project } : undefined,
+      ),
     // Quicker while a deploy runs or a container is still settling (Docker
     // restarting it, its health check not passed yet), so states move soon.
     refetchInterval: (q) =>
@@ -840,14 +850,15 @@ export function useProjectStats(
 }
 
 // The Dashboard's report: every container's state and live numbers, the
-// networks and who talks to whom. Measuring reads the server, so it polls
-// gently and keeps the last answer while the next one loads.
+// networks and who talks to whom. Measuring reads the server (seconds on a
+// busy one), so it polls gently and the last answer is kept in IndexedDB:
+// the Dashboard opens at once with it while the fresh one loads.
 export function useDockerReport(id: string | undefined) {
-  return useQuery({
+  return usePersistedQuery({
     queryKey: dockerKeys.report(id ?? ""),
     queryFn: () => api.containers.dockerReport(id ?? ""),
     refetchInterval: 10_000,
-    placeholderData: keepPreviousData,
+    ttl: 1000 * 60 * 60 * 24,
     enabled: !!id,
     retry,
   })

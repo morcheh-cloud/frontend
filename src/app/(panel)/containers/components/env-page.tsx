@@ -27,6 +27,13 @@ import { cn } from "@/lib/utils"
 import { afterClose, Empty } from "../../servers/[id]/components/parts"
 import { useServer } from "../../servers/api"
 import { OsTile } from "../../servers/components/meta"
+import {
+  useDockerContainers,
+  useDockerEngine,
+  useDockerImages,
+  useDockerNetworks,
+  useDockerVolumes,
+} from "../api"
 import { setDockerEnv, useDockerEnv } from "../env"
 import { DockerView } from "./docker-view"
 import {
@@ -182,7 +189,12 @@ export function SectionPage({
   return (
     <EnvPage title={title} anyState bleed>
       {({ env, phone }) => (
-        <SectionBody id={env.server_id} phone={phone} section={section} />
+        <SectionBody
+          id={env.server_id}
+          phone={phone}
+          section={section}
+          ready={env.state === "ready"}
+        />
       )}
     </EnvPage>
   )
@@ -192,12 +204,24 @@ function SectionBody({
   id,
   phone,
   section,
+  ready,
 }: {
   id: string
   phone: boolean
   section: DockerTab
+  // The fleet already says the engine answers.
+  ready: boolean
 }) {
   const server = useServer(id).data
+  // Start the engine and the lists now, beside the server: DockerView would
+  // only ask once the server, then the engine, had answered (three round
+  // trips in a row). Same keys, so it picks these up.
+  const engine = useDockerEngine(id)
+  const go = ready || engine.data?.state === "ready"
+  useDockerContainers(id, go)
+  useDockerImages(id, go)
+  useDockerVolumes(id, false, go)
+  useDockerNetworks(id, go)
   if (!server) {
     return (
       <div className="flex flex-col gap-4 max-md:px-4 max-md:pt-4">
