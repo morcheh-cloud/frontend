@@ -506,8 +506,10 @@ export const access: GuideSection[] = [
         <P>
           On the code screen, press <UI>Lost your phone?</UI> and enter one of
           your recovery codes instead. Each works once; the sign-in history
-          marks a sign-in made with one. Then set the app up again on a new
-          phone and make new codes.
+          marks a sign-in made with one, and the sign-in alert channels get a{" "}
+          <UI>Recovery code used</UI> message (switch it in{" "}
+          <A href="/settings/security#sign-in-alerts">Settings › Security</A>).
+          Then set the app up again on a new phone and make new codes.
         </P>
         <P>
           No recovery codes either? An admin opens the member in{" "}
@@ -676,7 +678,9 @@ export const access: GuideSection[] = [
             <>
               Turn on <UI>Sign-in from a new address</UI>,{" "}
               <UI>Repeated wrong passwords</UI> (several wrong passwords for one
-              account within 15 minutes), or both.
+              account within 15 minutes) and <UI>Recovery code used</UI> (a
+              two-step recovery code instead of the app, to sign in or to change
+              the two-step sign-in; on by default).
             </>,
             <>
               Under <UI>Send to</UI>, tick the channels to use (up to 20, from

@@ -45,6 +45,7 @@ type Draft = {
   rows: Row[]
   alertNew: boolean
   alertFailed: boolean
+  alertRecovery: boolean
   channels: string[]
   requireTwoFactor: RequireTwoFactor
 }
@@ -64,6 +65,7 @@ function draftOf(s: SecuritySettings): Draft {
     rows: (s.allowlist ?? []).map((e) => rowOf(e.address, e.note ?? "")),
     alertNew: s.alert_new_address,
     alertFailed: s.alert_failed_sign_ins,
+    alertRecovery: s.alert_recovery_code,
     channels: s.sign_in_channels ?? [],
     requireTwoFactor: s.require_two_factor,
   }
@@ -77,6 +79,7 @@ function bodyOf(d: Draft): SecuritySettingsBody {
       .map((r) => ({ address: r.address.trim(), note: r.note.trim() })),
     alert_new_address: d.alertNew,
     alert_failed_sign_ins: d.alertFailed,
+    alert_recovery_code: d.alertRecovery,
     sign_in_channels: d.channels,
     require_two_factor: d.requireTwoFactor,
   }
@@ -536,7 +539,7 @@ function Alerts({
     groups.set(c.workspace_name, list)
   }
   const picked = new Set(draft.channels)
-  const sending = draft.alertNew || draft.alertFailed
+  const sending = draft.alertNew || draft.alertFailed || draft.alertRecovery
   const full = picked.size >= MAX_CHANNELS
   const channelError = Object.entries(errors).find(([k]) =>
     k.startsWith("sign_in_channels"),
@@ -566,6 +569,12 @@ function Alerts({
         hint="Several wrong passwords for one account in 15 minutes, when Morche starts refusing more tries."
         checked={draft.alertFailed}
         onChange={(alertFailed) => set({ alertFailed })}
+      />
+      <SwitchRow
+        label="Recovery code used"
+        hint="Someone signed in, or changed their two-step sign-in, with a recovery code instead of the app: the phone is lost, or someone else has the codes."
+        checked={draft.alertRecovery}
+        onChange={(alertRecovery) => set({ alertRecovery })}
       />
 
       <div className="flex flex-col gap-3 border-t border-border pt-4">

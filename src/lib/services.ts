@@ -21379,6 +21379,8 @@ export interface SecuritySettings {
   $schema?: string;
   alert_failed_sign_ins: boolean;
   alert_new_address: boolean;
+  /** Someone used a two-step recovery code. */
+  alert_recovery_code: boolean;
   /** @maxItems 200 */
   allowlist: AllowEntry[];
   /** Only the addresses below reach the panel. */
@@ -21412,6 +21414,8 @@ export interface SecuritySettingsBody {
   $schema?: string;
   alert_failed_sign_ins: boolean;
   alert_new_address: boolean;
+  /** Someone used a two-step recovery code. */
+  alert_recovery_code: boolean;
   /** @maxItems 200 */
   allowlist: AllowEntry[];
   /** Only the addresses below reach the panel. */
