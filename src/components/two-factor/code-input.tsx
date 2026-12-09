@@ -1,6 +1,8 @@
 "use client"
 
-import { type ComponentProps, useEffect, useRef } from "react"
+import { type ComponentProps, useEffect, useRef, useState } from "react"
+
+import { Field } from "@/components/field"
 
 import { Input } from "@/components/ui/input"
 import { cn } from "@/lib/utils"
@@ -60,5 +62,48 @@ export function CodeInput({
         className,
       )}
     />
+  )
+}
+
+// A code from the app in use now (or a recovery code): the password alone
+// can't change the second step.
+export function CurrentCode({
+  value,
+  onChange,
+  error,
+}: {
+  value: string
+  onChange: (value: string) => void
+  error?: string
+}) {
+  const [recovery, setRecovery] = useState(false)
+  return (
+    <div className="flex flex-col gap-2">
+      <Field
+        label={recovery ? "A recovery code" : "Code from your current app"}
+        error={error}
+      >
+        {(field) => (
+          <CodeInput
+            {...field}
+            recovery={recovery}
+            value={value}
+            onChange={onChange}
+          />
+        )}
+      </Field>
+      <button
+        type="button"
+        className="w-fit text-body-sm font-medium text-brand underline-offset-4 hover:underline max-md:min-h-11"
+        onClick={() => {
+          setRecovery((r) => !r)
+          onChange("")
+        }}
+      >
+        {recovery
+          ? "Use the app instead"
+          : "Lost the phone? Use a recovery code"}
+      </button>
+    </div>
   )
 }

@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button"
 import { useIsPhone } from "@/hooks/useIsPhone"
 import { fieldErrors } from "@/lib/api"
 import { useEnableTwoFactor, useSetupTwoFactor } from "./api"
-import { CodeInput } from "./code-input"
+import { CodeInput, CurrentCode } from "./code-input"
 import { RecoveryCodes } from "./recovery-codes"
 
 export const APPS_HINT =
@@ -32,6 +32,8 @@ export function TwoFactorSetupFlow({
   const enable = useEnableTwoFactor()
   const [password, setPassword] = useState("")
   const [code, setCode] = useState("")
+  // Moving: a code from the app in use now, too.
+  const [current, setCurrent] = useState("")
 
   if (enable.data && setup.data) {
     return (
@@ -47,7 +49,15 @@ export function TwoFactorSetupFlow({
     const errors = fieldErrors(setup.error)
     const submit = (e: FormEvent) => {
       e.preventDefault()
-      setup.mutate(password, { onSettled: () => setPassword("") })
+      setup.mutate(
+        { password, code: moving ? current : undefined },
+        {
+          onSettled: () => setPassword(""),
+          onError: (err) => {
+            if (fieldErrors(err).code) setCurrent("")
+          },
+        },
+      )
     }
     return (
       <form onSubmit={submit} className="flex flex-col gap-4">
@@ -61,7 +71,9 @@ export function TwoFactorSetupFlow({
           hint="To make sure it's you."
           error={
             errors.password ??
-            (setup.error && !errors.password ? setup.error.message : undefined)
+            (setup.error && !errors.password && !errors.code
+              ? setup.error.message
+              : undefined)
           }
         >
           {(field) => (
@@ -74,7 +86,18 @@ export function TwoFactorSetupFlow({
             />
           )}
         </Field>
-        <Button type="submit" size="lg" disabled={!password || setup.isPending}>
+        {moving && (
+          <CurrentCode
+            value={current}
+            onChange={setCurrent}
+            error={errors.code}
+          />
+        )}
+        <Button
+          type="submit"
+          size="lg"
+          disabled={!password || (moving && !current) || setup.isPending}
+        >
           {setup.isPending && <LoaderCircle className="animate-spin" />}
           Continue
         </Button>

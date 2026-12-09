@@ -28,7 +28,8 @@ function useRefresh() {
 // The secret lives only in the component that asked: never cached.
 export function useSetupTwoFactor() {
   return useMutation({
-    mutationFn: (password: string) => api.auth.setupTwoFactor({ password }),
+    mutationFn: (body: { password: string; code?: string }) =>
+      api.auth.setupTwoFactor(body),
     gcTime: 0,
   })
 }
@@ -53,7 +54,8 @@ export function useDisableTwoFactor() {
 export function useNewRecoveryCodes() {
   const refresh = useRefresh()
   return useMutation({
-    mutationFn: (password: string) => api.auth.newRecoveryCodes({ password }),
+    mutationFn: (body: { password: string; code: string }) =>
+      api.auth.newRecoveryCodes(body),
     onSuccess: refresh,
     gcTime: 0,
   })

@@ -24,7 +24,7 @@ import {
   useRefreshTwoFactor,
   useTwoFactor,
 } from "./api"
-import { CodeInput } from "./code-input"
+import { CodeInput, CurrentCode } from "./code-input"
 import { RecoveryCodes } from "./recovery-codes"
 import { TwoFactorSetupFlow } from "./setup-flow"
 
@@ -207,6 +207,7 @@ function NewCodes({
 }) {
   const make = useNewRecoveryCodes()
   const [password, setPassword] = useState("")
+  const [code, setCode] = useState("")
   if (make.data) {
     return (
       <RecoveryCodes
@@ -219,13 +220,19 @@ function NewCodes({
   const errors = fieldErrors(make.error)
   const submit = (e: FormEvent) => {
     e.preventDefault()
-    make.mutate(password, { onSettled: () => setPassword("") })
+    make.mutate(
+      { password, code },
+      { onSettled: () => setPassword(""), onError: () => setCode("") },
+    )
   }
   return (
     <form onSubmit={submit} className="flex flex-col gap-4">
       <Field
         label="Your password"
-        error={errors.password ?? make.error?.message}
+        error={
+          errors.password ??
+          (make.error && !errors.code ? make.error.message : undefined)
+        }
       >
         {(field) => (
           <SecretInput
@@ -237,7 +244,12 @@ function NewCodes({
           />
         )}
       </Field>
-      <Button type="submit" size="lg" disabled={!password || make.isPending}>
+      <CurrentCode value={code} onChange={setCode} error={errors.code} />
+      <Button
+        type="submit"
+        size="lg"
+        disabled={!password || !code || make.isPending}
+      >
         {make.isPending && <LoaderCircle className="animate-spin" />}
         Make new codes
       </Button>

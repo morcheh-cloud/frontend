@@ -16605,6 +16605,11 @@ export interface PasswordConfirmBody {
    * @format uri
    */
   $schema?: string;
+  /**
+   * Once two-step sign-in is on: a code from the current app or a recovery code.
+   * @maxLength 32
+   */
+  code?: string;
   /** @maxLength 1024 */
   password: string;
 }
@@ -28919,7 +28924,7 @@ export class Api<
       }),
 
     /**
-     * @description Takes a code from the app just set up. Returns new recovery codes, once; earlier ones stop working.
+     * @description Takes a code from the app just set up. Returns new recovery codes, once; earlier ones stop working. Moving to a new phone also signs out your other sessions and closes your terminals.
      *
      * @tags Auth
      * @name EnableTwoFactor
@@ -29079,7 +29084,7 @@ export class Api<
       }),
 
     /**
-     * @description The old ones stop working. Shown once.
+     * @description Needs the password and a code from the app or a recovery code. The old ones stop working. Shown once.
      *
      * @tags Auth
      * @name NewRecoveryCodes
@@ -29097,7 +29102,7 @@ export class Api<
       }),
 
     /**
-     * @description Returns a new secret. Nothing changes until /auth/two-factor/enable gets a code made from it, so it also moves the sign-in to a new phone.
+     * @description Returns a new secret. Nothing changes until /auth/two-factor/enable gets a code made from it, so it also moves the sign-in to a new phone; then it also needs a code from the current app or a recovery code.
      *
      * @tags Auth
      * @name SetupTwoFactor

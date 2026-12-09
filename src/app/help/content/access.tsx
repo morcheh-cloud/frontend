@@ -484,9 +484,11 @@ export const access: GuideSection[] = [
           ]}
         />
         <Example title="Moving to a new phone">
-          New phone? Press <UI>Move to a new phone</UI>, scan the new QR code
-          with the new phone and type its code. The old phone keeps working
-          until then, and you get new recovery codes.
+          New phone? Press <UI>Move to a new phone</UI>, enter your password and
+          a code from the old phone (or a recovery code), then scan the new QR
+          code with the new phone and type its code. The old phone keeps working
+          until then. You get new recovery codes, and your other browsers are
+          signed out.
         </Example>
         <Tip>
           API tokens don't ask for a code: they were made by someone already
@@ -536,7 +538,7 @@ export const access: GuideSection[] = [
             ],
             [
               "Running out of recovery codes",
-              "Account shows how many are left. Press New recovery codes: the old ones stop working.",
+              "Account shows how many are left. Press New recovery codes and confirm with your password and a code: the old ones stop working.",
             ],
           ]}
         />
