@@ -1588,6 +1588,18 @@ export interface AuthLoginBody {
   username: string;
 }
 
+export interface AuthLoginResult {
+  /**
+   * A URL to the JSON Schema for this object.
+   * @format uri
+   */
+  $schema?: string;
+  /** The password was right: send a code to /auth/login/two-factor. */
+  two_factor_required: boolean;
+  /** Signed in. Absent while a code is still needed. */
+  user?: PanelUser;
+}
+
 export interface AuthSetupBody {
   /**
    * A URL to the JSON Schema for this object.
@@ -16485,8 +16497,12 @@ export interface PanelUser {
   /** @format date-time */
   last_login_at?: string;
   must_change_password: boolean;
+  /** The panel requires two-step sign-in and it isn't on yet: nothing else works until it is. */
+  must_set_up_two_factor: boolean;
   role: "admin" | "member";
   status: "pending" | "active" | "blocked";
+  /** Signs in with an authenticator app too. */
+  two_factor: boolean;
   username: string;
 }
 
@@ -16581,6 +16597,16 @@ export interface PanelWorkspace {
    * @format int32
    */
   storage_count: number;
+}
+
+export interface PasswordConfirmBody {
+  /**
+   * A URL to the JSON Schema for this object.
+   * @format uri
+   */
+  $schema?: string;
+  /** @maxLength 1024 */
+  password: string;
 }
 
 export interface PathRule {
@@ -18841,6 +18867,16 @@ export interface RecordingSettingsBody {
    * @max 3650
    */
   keep_days: number;
+}
+
+export interface RecoveryCodes {
+  /**
+   * A URL to the JSON Schema for this object.
+   * @format uri
+   */
+  $schema?: string;
+  /** Shown once; only their hashes are kept. */
+  codes: string[];
 }
 
 export interface RedeployPackageRegistryRequest {
@@ -21344,6 +21380,8 @@ export interface SecuritySettings {
   allowlist_enabled: boolean;
   /** Every notification channel there is, to pick from. */
   channels: SecurityChannel[];
+  /** Who must sign in with an authenticator app too. */
+  require_two_factor: "off" | "admins" | "everyone";
   /**
    * Notification channels that get sign-in alerts.
    * @maxItems 20
@@ -21351,6 +21389,8 @@ export interface SecuritySettings {
   sign_in_channels: string[];
   /** The backend reads the client address from X-Forwarded-For (TRUST_PROXY). */
   trust_proxy: boolean;
+  /** Active people with two-step sign-in on. */
+  two_factor_counts: TwoFactorCounts;
   /** The address the panel sees for this request. */
   your_address: string;
   /** Whether it's in the saved list. */
@@ -21371,6 +21411,8 @@ export interface SecuritySettingsBody {
   allowlist: AllowEntry[];
   /** Only the addresses below reach the panel. */
   allowlist_enabled: boolean;
+  /** Who must sign in with an authenticator app too. */
+  require_two_factor: "off" | "admins" | "everyone";
   /**
    * Notification channels that get sign-in alerts.
    * @maxItems 20
@@ -22859,7 +22901,7 @@ export interface SignInEntry {
   kind: "signed_in" | "failed" | "signed_out" | "ended";
   /** A sign-in from a network this account hadn't used. */
   new_address: boolean;
-  /** failed: unknown_user, wrong_password, blocked_account, address_not_allowed. signed_out: everywhere. ended: by_self, by_admin, by_admin_everywhere, not_me, password_changed. */
+  /** failed: unknown_user, wrong_password, wrong_code, blocked_account, address_not_allowed. signed_in: recovery_code (a recovery code was used instead of the app). signed_out: everywhere. ended: by_self, by_admin, by_admin_everywhere, not_me, password_changed. */
   reason: string;
   session_id?: string;
   /** The session it started is still signed in. */
@@ -25021,6 +25063,79 @@ export interface TunnelsOutputBody {
   tools: Record<string, boolean>;
 }
 
+export interface TwoFactorCodeBody {
+  /**
+   * A URL to the JSON Schema for this object.
+   * @format uri
+   */
+  $schema?: string;
+  /**
+   * A code from the app, or for turning it off also a recovery code.
+   * @maxLength 32
+   */
+  code: string;
+}
+
+export interface TwoFactorCounts {
+  /** @format int64 */
+  active: number;
+  /** @format int64 */
+  admins: number;
+  /** @format int64 */
+  admins_with_it: number;
+  /** @format int64 */
+  with_it: number;
+}
+
+export interface TwoFactorDisableBody {
+  /**
+   * A URL to the JSON Schema for this object.
+   * @format uri
+   */
+  $schema?: string;
+  /**
+   * A code from the app or a recovery code.
+   * @maxLength 32
+   */
+  code: string;
+  /** @maxLength 1024 */
+  password: string;
+}
+
+export interface TwoFactorSetup {
+  /**
+   * A URL to the JSON Schema for this object.
+   * @format uri
+   */
+  $schema?: string;
+  account: string;
+  issuer: string;
+  /** For typing into the app by hand. */
+  secret: string;
+  /** otpauth:// address, shown as a QR code. */
+  uri: string;
+}
+
+export interface TwoFactorState {
+  /**
+   * A URL to the JSON Schema for this object.
+   * @format uri
+   */
+  $schema?: string;
+  enabled: boolean;
+  /** @format date-time */
+  enabled_at?: string;
+  /**
+   * Recovery codes not used yet.
+   * @format int64
+   */
+  recovery_left: number;
+  /** @format int64 */
+  recovery_total: number;
+  /** An admin requires it for this account, so it can't be turned off. */
+  required: boolean;
+}
+
 export interface UnitFile {
   content: string;
   /** A drop-in (.conf in <unit>.d/) rather than the unit file */
@@ -26727,6 +26842,22 @@ export class Api<
       this.request<void, ErrorModel>({
         path: `/admin/users/${id}/reject`,
         method: "POST",
+        ...params,
+      }),
+
+    /**
+     * @description For a lost phone. Their recovery codes stop working too. If the panel requires it, they set it up again at next sign-in.
+     *
+     * @tags Admin
+     * @name AdminResetTwoFactor
+     * @summary Turn off someone's two-step sign-in
+     * @request POST:/admin/users/{id}/two-factor/reset
+     */
+    adminResetTwoFactor: (id: string, params: RequestParams = {}) =>
+      this.request<PanelUser, ErrorModel>({
+        path: `/admin/users/${id}/two-factor/reset`,
+        method: "POST",
+        format: "json",
         ...params,
       }),
 
@@ -28614,7 +28745,7 @@ export class Api<
       }),
 
     /**
-     * No description
+     * @description With two-step sign-in on, a right password answers two_factor_required and a short-lived cookie: finish at /auth/login/two-factor.
      *
      * @tags Auth
      * @name AuthLogin
@@ -28622,8 +28753,26 @@ export class Api<
      * @request POST:/auth/login
      */
     authLogin: (data: AuthLoginBody, params: RequestParams = {}) =>
-      this.request<PanelUser, ErrorModel>({
+      this.request<AuthLoginResult, ErrorModel>({
         path: `/auth/login`,
+        method: "POST",
+        body: data,
+        type: ContentType.Json,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * @description After /auth/login answered two_factor_required. Takes a code from the authenticator app or a recovery code.
+     *
+     * @tags Auth
+     * @name AuthLoginTwoFactor
+     * @summary Finish signing in with a code
+     * @request POST:/auth/login/two-factor
+     */
+    authLoginTwoFactor: (data: TwoFactorCodeBody, params: RequestParams = {}) =>
+      this.request<AuthLoginResult, ErrorModel>({
+        path: `/auth/login/two-factor`,
         method: "POST",
         body: data,
         type: ContentType.Json,
@@ -28749,6 +28898,45 @@ export class Api<
       }),
 
     /**
+     * @description Needs the password and a code (from the app or a recovery code). Refused while an admin requires it.
+     *
+     * @tags Auth
+     * @name DisableTwoFactor
+     * @summary Turn off two-step sign-in
+     * @request POST:/auth/two-factor/disable
+     */
+    disableTwoFactor: (
+      data: TwoFactorDisableBody,
+      params: RequestParams = {},
+    ) =>
+      this.request<TwoFactorState, ErrorModel>({
+        path: `/auth/two-factor/disable`,
+        method: "POST",
+        body: data,
+        type: ContentType.Json,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * @description Takes a code from the app just set up. Returns new recovery codes, once; earlier ones stop working.
+     *
+     * @tags Auth
+     * @name EnableTwoFactor
+     * @summary Turn on two-step sign-in
+     * @request POST:/auth/two-factor/enable
+     */
+    enableTwoFactor: (data: TwoFactorCodeBody, params: RequestParams = {}) =>
+      this.request<RecoveryCodes, ErrorModel>({
+        path: `/auth/two-factor/enable`,
+        method: "POST",
+        body: data,
+        type: ContentType.Json,
+        format: "json",
+        ...params,
+      }),
+
+    /**
      * @description Ends every session but this one. Your terminals stay open.
      *
      * @tags Auth
@@ -28830,6 +29018,22 @@ export class Api<
      * No description
      *
      * @tags Auth
+     * @name GetTwoFactor
+     * @summary Your two-step sign-in
+     * @request GET:/auth/two-factor
+     */
+    getTwoFactor: (params: RequestParams = {}) =>
+      this.request<TwoFactorState, ErrorModel>({
+        path: `/auth/two-factor`,
+        method: "GET",
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Auth
      * @name ListApiTokens
      * @summary Your API tokens
      * @request GET:/auth/tokens
@@ -28870,6 +29074,42 @@ export class Api<
       this.request<SignInAlertsOutputBody, ErrorModel>({
         path: `/auth/sign-in-alerts`,
         method: "GET",
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * @description The old ones stop working. Shown once.
+     *
+     * @tags Auth
+     * @name NewRecoveryCodes
+     * @summary Make new recovery codes
+     * @request POST:/auth/two-factor/recovery-codes
+     */
+    newRecoveryCodes: (data: PasswordConfirmBody, params: RequestParams = {}) =>
+      this.request<RecoveryCodes, ErrorModel>({
+        path: `/auth/two-factor/recovery-codes`,
+        method: "POST",
+        body: data,
+        type: ContentType.Json,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * @description Returns a new secret. Nothing changes until /auth/two-factor/enable gets a code made from it, so it also moves the sign-in to a new phone.
+     *
+     * @tags Auth
+     * @name SetupTwoFactor
+     * @summary Start setting up an authenticator app
+     * @request POST:/auth/two-factor/setup
+     */
+    setupTwoFactor: (data: PasswordConfirmBody, params: RequestParams = {}) =>
+      this.request<TwoFactorSetup, ErrorModel>({
+        path: `/auth/two-factor/setup`,
+        method: "POST",
+        body: data,
+        type: ContentType.Json,
         format: "json",
         ...params,
       }),

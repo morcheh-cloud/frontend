@@ -427,6 +427,147 @@ export const access: GuideSection[] = [
     ),
   },
   {
+    id: "two-factor",
+    title: "Two-step sign-in",
+    body: (
+      <>
+        <P>
+          With two-step sign-in on, Morche asks for a 6-digit code from an app
+          on your phone after your password. Someone who learns your password
+          still can't get in without the phone. Any authenticator app works:
+          Google Authenticator, Microsoft Authenticator, 1Password, Bitwarden,
+          Authy and others.
+        </P>
+        <Steps>
+          {[
+            <>
+              Open <A href="/account#two-factor">Account</A> ›{" "}
+              <UI>Two-step sign-in</UI> and press{" "}
+              <UI>Set up an authenticator app</UI>. Enter your password.
+            </>,
+            <>
+              In the app, add an account and scan the QR code. On a phone, press{" "}
+              <UI>Add to authenticator app</UI> instead, or type the key shown
+              under the code.
+            </>,
+            <>
+              Type the 6-digit code the app shows and press <UI>Turn on</UI>.
+            </>,
+            <>
+              Keep the 10 <UI>recovery codes</UI>: copy them into a password
+              manager or download them. They are shown only once.
+            </>,
+          ]}
+        </Steps>
+        <P>
+          From then on, signing in asks for the code after the password. The
+          code changes every 30 seconds and each one works once. You have five
+          minutes and five tries; after that, enter the password again.
+        </P>
+        <Recommended
+          rows={[
+            {
+              setting: "Admins",
+              value: "On",
+              why: "An admin's password reaches everything.",
+            },
+            {
+              setting: "Recovery codes",
+              value: "In a password manager",
+              why: "Not on the same phone as the app.",
+            },
+            {
+              setting: "Phone clock",
+              value: "Set automatically",
+              why: "Codes are worked out from the time.",
+            },
+          ]}
+        />
+        <Example title="Moving to a new phone">
+          New phone? Press <UI>Move to a new phone</UI>, scan the new QR code
+          with the new phone and type its code. The old phone keeps working
+          until then, and you get new recovery codes.
+        </Example>
+        <Tip>
+          API tokens don't ask for a code: they were made by someone already
+          signed in. Revoke a token you no longer trust under{" "}
+          <See guide="api" section="tokens" />.
+        </Tip>
+      </>
+    ),
+  },
+  {
+    id: "two-factor-lost",
+    title: "Lost phone or wrong codes",
+    body: (
+      <>
+        <P>
+          On the code screen, press <UI>Lost your phone?</UI> and enter one of
+          your recovery codes instead. Each works once; the sign-in history
+          marks a sign-in made with one. Then set the app up again on a new
+          phone and make new codes.
+        </P>
+        <P>
+          No recovery codes either? An admin opens the member in{" "}
+          <A href="/settings/members">Settings › Members</A> and chooses{" "}
+          <UI>Turn off two-step sign-in…</UI> from its menu. The password alone
+          works again. If the panel requires two-step sign-in, the person sets
+          up a new app right after signing in.
+        </P>
+        <P>
+          The only admin locked out? The <C>server reset-admin</C> command (see{" "}
+          <See guide="access" section="locked-out" />) also turns off that
+          admin's two-step sign-in.
+        </P>
+        <Table
+          head={["Problem", "What to do"]}
+          rows={[
+            [
+              "The code is always wrong",
+              "Set the phone's date and time to automatic: codes depend on the clock.",
+            ],
+            [
+              "The app shows several Morche entries",
+              "Use the one with your username and this panel's address. Delete old ones after moving to a new phone.",
+            ],
+            [
+              "“That took too long”",
+              "More than five minutes passed after the password. Enter it again.",
+            ],
+            [
+              "Running out of recovery codes",
+              "Account shows how many are left. Press New recovery codes: the old ones stop working.",
+            ],
+          ]}
+        />
+      </>
+    ),
+  },
+  {
+    id: "require-two-factor",
+    title: "Requiring two-step sign-in",
+    body: (
+      <>
+        <P>
+          A system admin decides who must use it in{" "}
+          <A href="/settings/security#two-factor">Settings › Security</A> ›{" "}
+          <UI>Two-step sign-in</UI>: <UI>Up to each person</UI>, <UI>Admins</UI>{" "}
+          or <UI>Everyone</UI>. The card shows how many people already have it
+          on.
+        </P>
+        <P>
+          After saving, people the rule covers who have no app yet stay signed
+          in, but see only a setup screen until they add one. Those covered
+          can't turn it off, only move it to a new phone.
+        </P>
+        <Warn>
+          You can only require it after turning it on for your own account, so
+          saving can never lock you out.
+        </Warn>
+      </>
+    ),
+  },
+  {
     id: "sessions",
     title: "Signed-in devices",
     body: (

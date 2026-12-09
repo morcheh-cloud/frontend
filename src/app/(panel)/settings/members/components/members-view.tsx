@@ -1,6 +1,6 @@
 "use client"
 
-import { Plus, UsersRound } from "lucide-react"
+import { Plus, ShieldCheck, UsersRound } from "lucide-react"
 
 import {
   Empty,
@@ -194,7 +194,10 @@ function TableRow({ user: u }: { user: PanelUser }) {
       <td className="max-w-56 truncate px-4 text-muted-foreground">
         {u.email}
       </td>
-      <td className="px-4">{roleLabel(u)}</td>
+      <td className="px-4 whitespace-nowrap">
+        {roleLabel(u)}
+        <TwoFactorMark on={u.two_factor} />
+      </td>
       <td className="px-4">
         <StateDot tone={state.tone} label={state.label} />
       </td>
@@ -227,6 +230,7 @@ function PhoneRow({ user: u }: { user: PanelUser }) {
           <span className="block truncate font-medium">{displayName(u)}</span>
           <span className="block truncate text-body-sm text-muted-foreground">
             @{u.username} · {roleLabel(u)}
+            <TwoFactorMark on={u.two_factor} />
           </span>
         </span>
         <StateDot tone={state.tone} label={state.label} />
@@ -235,5 +239,16 @@ function PhoneRow({ user: u }: { user: PanelUser }) {
         <SheetItems groups={menu} onOpenChange={setOpen} />
       </BottomSheet>
     </li>
+  )
+}
+
+// A small shield beside the role for people who sign in with an app too.
+function TwoFactorMark({ on }: { on: boolean }) {
+  if (!on) return null
+  return (
+    <ShieldCheck
+      className="ms-1.5 inline size-3.5 -translate-y-px text-success"
+      aria-label="Two-step sign-in on"
+    />
   )
 }

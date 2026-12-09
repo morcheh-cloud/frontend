@@ -46,6 +46,7 @@
     "lucide-react": "^1.64.0",
     "next": "16.4.6",
     "nuqs": "^2.10.2",
+    "qrcode.react": "^4.2.0",
     "react": "19.3.0",
     "react-dom": "19.3.0",
     "react-markdown": "^10.1.0",

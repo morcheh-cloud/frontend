@@ -15,6 +15,7 @@ import { toast } from "sonner"
 
 import { ChannelIcon, channelLabel } from "@/app/(panel)/alerts/components/meta"
 import { alertsHref } from "@/app/(panel)/alerts/components/rules-meta"
+import { useAuth } from "@/components/auth/auth"
 import { PageHeader } from "@/components/panel/page-header"
 import {
   useSecuritySettings,
@@ -45,7 +46,10 @@ type Draft = {
   alertNew: boolean
   alertFailed: boolean
   channels: string[]
+  requireTwoFactor: RequireTwoFactor
 }
+
+type RequireTwoFactor = SecuritySettingsBody["require_two_factor"]
 
 let seq = 0
 const rowOf = (address = "", note = ""): Row => ({
@@ -61,6 +65,7 @@ function draftOf(s: SecuritySettings): Draft {
     alertNew: s.alert_new_address,
     alertFailed: s.alert_failed_sign_ins,
     channels: s.sign_in_channels ?? [],
+    requireTwoFactor: s.require_two_factor,
   }
 }
 
@@ -73,6 +78,7 @@ function bodyOf(d: Draft): SecuritySettingsBody {
     alert_new_address: d.alertNew,
     alert_failed_sign_ins: d.alertFailed,
     sign_in_channels: d.channels,
+    require_two_factor: d.requireTwoFactor,
   }
 }
 
@@ -185,6 +191,7 @@ function SecurityForm({ saved }: { saved: SecuritySettings }) {
           return i === undefined ? undefined : errors[`allowlist[${i}].address`]
         }}
       />
+      <TwoFactorRule saved={saved} draft={draft} set={set} errors={errors} />
       <Alerts saved={saved} draft={draft} set={set} errors={errors} />
       <SaveBar
         dirty={dirty}
@@ -639,6 +646,126 @@ function Alerts({
           </Callout>
         )}
       </div>
+    </Card>
+  )
+}
+
+const ruleChoices: {
+  value: RequireTwoFactor
+  label: string
+  hint: string
+}[] = [
+  {
+    value: "off",
+    label: "Up to each person",
+    hint: "Anyone can turn it on under Account.",
+  },
+  {
+    value: "admins",
+    label: "Admins",
+    hint: "System admins must sign in with an app.",
+  },
+  {
+    value: "everyone",
+    label: "Everyone",
+    hint: "Every member must sign in with an app.",
+  },
+]
+
+// Who has to sign in with an authenticator app too.
+function TwoFactorRule({
+  saved,
+  draft,
+  set,
+  errors,
+}: {
+  saved: SecuritySettings
+  draft: Draft
+  set: (patch: Partial<Draft>) => void
+  errors: Record<string, string>
+}) {
+  const { user } = useAuth()
+  const c = saved.two_factor_counts
+  const mine = user.two_factor
+  // Who'd be stopped until they set it up, if this were saved now.
+  const missing =
+    draft.requireTwoFactor === "everyone"
+      ? c.active - c.with_it
+      : draft.requireTwoFactor === "admins"
+        ? c.admins - c.admins_with_it
+        : 0
+  const changed = draft.requireTwoFactor !== saved.require_two_factor
+  return (
+    <Card
+      id="two-factor"
+      title="Two-step sign-in"
+      description={
+        <>
+          A code from an authenticator app after the password. {c.with_it} of{" "}
+          {c.active} active {c.active === 1 ? "person has" : "people have"} it
+          on ({c.admins_with_it} of {c.admins}{" "}
+          {c.admins === 1 ? "admin" : "admins"}).
+        </>
+      }
+    >
+      {!mine && (
+        <Callout tone="info" icon={Info}>
+          To require it, first turn it on for yourself in{" "}
+          <Link
+            href="/account#two-factor"
+            className="font-medium text-brand underline-offset-4 hover:underline"
+          >
+            Account › Two-step sign-in
+          </Link>
+          , so saving can't lock you out.
+        </Callout>
+      )}
+      <fieldset className="grid gap-2 sm:grid-cols-3">
+        <legend className="sr-only">Who must use two-step sign-in</legend>
+        {ruleChoices.map((r) => {
+          const on = draft.requireTwoFactor === r.value
+          const blocked = r.value !== "off" && !mine
+          return (
+            <button
+              key={r.value}
+              type="button"
+              aria-pressed={on}
+              disabled={blocked}
+              onClick={() => set({ requireTwoFactor: r.value })}
+              className={cn(
+                "flex min-h-11 flex-col items-start gap-0.5 rounded-xl border px-4 py-3 text-start transition-colors disabled:cursor-not-allowed disabled:opacity-50",
+                on
+                  ? "border-brand bg-brand-soft"
+                  : "border-border hover:bg-muted",
+              )}
+            >
+              <span
+                className={cn(
+                  "text-body-sm font-medium",
+                  on && "text-brand-strong",
+                )}
+              >
+                {r.label}
+              </span>
+              <span className="text-caption text-muted-foreground">
+                {r.hint}
+              </span>
+            </button>
+          )
+        })}
+      </fieldset>
+      {errors.require_two_factor && (
+        <p className="text-body-sm text-destructive">
+          {errors.require_two_factor}
+        </p>
+      )}
+      {changed && missing > 0 && (
+        <Callout tone="warning" icon={ShieldAlert}>
+          {missing === 1 ? "1 person" : `${missing} people`} without an app will
+          be stopped right after you save, until they set one up. They stay
+          signed in and are walked through it.
+        </Callout>
+      )}
     </Card>
   )
 }

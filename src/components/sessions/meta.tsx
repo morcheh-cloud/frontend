@@ -48,6 +48,8 @@ export const kindChoices: { value: SignInKind; label: string }[] = [
 const reasons: Record<string, string> = {
   unknown_user: "No account by that name",
   wrong_password: "Wrong password",
+  wrong_code: "Wrong two-step code",
+  recovery_code: "with a recovery code",
   blocked_account: "Account can't sign in",
   address_not_allowed: "Address not allowed",
   everywhere: "Signed out everywhere",

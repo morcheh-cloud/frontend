@@ -91,7 +91,13 @@ export function useMemberAction() {
       action,
       id,
     }: {
-      action: "reject" | "block" | "unblock" | "delete" | "revoke"
+      action:
+        | "reject"
+        | "block"
+        | "unblock"
+        | "delete"
+        | "revoke"
+        | "reset-two-factor"
       id: string
     }) => {
       if (action === "reject") await api.admin.adminRejectUser(id)
@@ -99,6 +105,9 @@ export function useMemberAction() {
       if (action === "unblock") await api.admin.adminUnblockUser(id)
       if (action === "delete") await api.admin.adminDeleteUser(id)
       if (action === "revoke") await api.admin.adminRevokeSessions(id)
+      if (action === "reset-two-factor") {
+        await api.admin.adminResetTwoFactor(id)
+      }
     },
     onSuccess: refresh,
   })

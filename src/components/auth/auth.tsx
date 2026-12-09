@@ -15,6 +15,8 @@ import {
 } from "react"
 
 import { Logo } from "@/components/logo"
+import { useRefreshTwoFactor } from "@/components/two-factor/api"
+import { TwoFactorSetupFlow } from "@/components/two-factor/setup-flow"
 import { Button } from "@/components/ui/button"
 import { useNow } from "@/hooks/useNow"
 import { ApiError, api, onRefused } from "@/lib/api"
@@ -119,7 +121,10 @@ export function AuthGate({ children }: { children: ReactNode }) {
       query.state.data?.status === "pending" ? 10_000 : 60_000,
   })
   const user = me.data
-  const ready = user?.status === "active" && !user.must_change_password
+  const ready =
+    user?.status === "active" &&
+    !user.must_change_password &&
+    !user.must_set_up_two_factor
 
   const access = useQuery({
     queryKey: accessKey,
@@ -177,6 +182,9 @@ export function AuthGate({ children }: { children: ReactNode }) {
   if (!user) return null
   if (user.status === "pending") return <WaitingView onSignOut={signOut} />
   if (user.must_change_password) return <MustChangeView onSignOut={signOut} />
+  if (user.must_set_up_two_factor) {
+    return <MustSetUpTwoFactorView onSignOut={signOut} />
+  }
   if (accessDown && !access.data) {
     return (
       <Unreachable
@@ -336,6 +344,45 @@ function MustChangeView({ onSignOut }: { onSignOut: () => Promise<void> }) {
           </p>
         </div>
         <ChangePasswordForm currentLabel="Temporary password" />
+        <Button
+          variant="ghost"
+          size="lg"
+          disabled={signingOut}
+          className="mt-auto w-full sm:mt-0"
+          onClick={() => {
+            setSigningOut(true)
+            onSignOut()
+          }}
+        >
+          Sign out
+        </Button>
+      </div>
+    </Screen>
+  )
+}
+
+// The panel requires an authenticator app and this account has none yet.
+// Recovery codes are shown before the user is refreshed, which opens the panel.
+function MustSetUpTwoFactorView({
+  onSignOut,
+}: {
+  onSignOut: () => Promise<void>
+}) {
+  const refresh = useRefreshTwoFactor()
+  const [signingOut, setSigningOut] = useState(false)
+  return (
+    <Screen>
+      <div className="flex flex-1 flex-col gap-6 sm:flex-none">
+        <div className="flex flex-col gap-1">
+          <h1 className="text-subheading font-medium">
+            Turn on two-step sign-in
+          </h1>
+          <p className="text-body-sm text-muted-foreground">
+            Your admin requires a code from an authenticator app when you sign
+            in. Set it up to continue.
+          </p>
+        </div>
+        <TwoFactorSetupFlow onDone={refresh} />
         <Button
           variant="ghost"
           size="lg"

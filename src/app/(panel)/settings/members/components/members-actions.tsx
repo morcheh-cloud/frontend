@@ -9,6 +9,7 @@ import {
   LogOut,
   Pencil,
   ShieldCheck,
+  ShieldOff,
   Trash2,
   UserX,
 } from "lucide-react"
@@ -27,7 +28,7 @@ import { MemberForm, PasswordDialog } from "./member-forms"
 import { accessHref, displayName } from "./meta"
 
 type Confirm = {
-  action: "reject" | "block" | "delete" | "revoke"
+  action: "reject" | "block" | "delete" | "revoke" | "reset-two-factor"
   user: PanelUser
 }
 
@@ -82,6 +83,14 @@ const confirmText = (c: Confirm) => {
           "All of their browsers are signed out and their open terminals close. They can sign in again.",
         label: "Sign out",
         done: "Signed out everywhere",
+      }
+    case "reset-two-factor":
+      return {
+        title: `Turn off ${name}'s two-step sign-in?`,
+        description:
+          "For a lost phone. Their password alone signs them in again and their recovery codes stop working. If the panel requires it, they set up a new app at their next sign-in.",
+        label: "Turn off",
+        done: "Two-step sign-in turned off",
       }
   }
 }
@@ -267,6 +276,16 @@ export function useMemberMenu(user: PanelUser): Item[][] {
                   icon: <LogOut />,
                   onSelect: () => a.confirm("revoke", user),
                 },
+                ...(user.two_factor
+                  ? [
+                      {
+                        key: "reset-two-factor",
+                        label: "Turn off two-step sign-in…",
+                        icon: <ShieldOff />,
+                        onSelect: () => a.confirm("reset-two-factor", user),
+                      },
+                    ]
+                  : []),
               ]),
         ]
 

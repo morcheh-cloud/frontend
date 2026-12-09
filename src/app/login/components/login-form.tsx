@@ -16,6 +16,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { ApiError, api } from "@/lib/api"
 import type { PanelUser } from "@/lib/services"
+import { TwoFactorStep } from "./two-factor-step"
 
 type FieldErrors = { username?: string; password?: string }
 
@@ -41,6 +42,9 @@ export function LoginForm({
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({})
   const [showPassword, setShowPassword] = useState(false)
   const [capsLock, setCapsLock] = useState(false)
+  // The password was right and the account has an authenticator app.
+  const [needsCode, setNeedsCode] = useState(false)
+  const [expired, setExpired] = useState(false)
   const usernameRef = useRef<HTMLInputElement>(null)
   const passwordRef = useRef<HTMLInputElement>(null)
 
@@ -58,9 +62,27 @@ export function LoginForm({
       password: string
       remember: boolean
     }) => api.auth.authLogin(body),
-    onSuccess: onSignedIn,
+    onSuccess: (result) => {
+      setPassword("")
+      if (result.user) onSignedIn(result.user)
+      else if (result.two_factor_required) setNeedsCode(true)
+    },
     onError: () => setPassword(""),
   })
+
+  if (needsCode) {
+    return (
+      <TwoFactorStep
+        onSignedIn={onSignedIn}
+        onStartOver={(timedOut) => {
+          setNeedsCode(false)
+          setExpired(timedOut)
+          mutation.reset()
+          setTimeout(() => passwordRef.current?.focus())
+        }}
+      />
+    )
+  }
 
   function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -71,6 +93,7 @@ export function LoginForm({
     setFieldErrors(errors)
     if (errors.username || errors.password) return
 
+    setExpired(false)
     mutation.mutate({ username: username.trim(), password, remember })
   }
 
@@ -80,6 +103,15 @@ export function LoginForm({
 
   return (
     <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-5">
+      {expired && !mutation.error && (
+        <div
+          role="alert"
+          className="flex gap-2.5 rounded-lg border border-border bg-subtle px-3 py-2.5 text-body-sm text-foreground"
+        >
+          <CircleAlert className="mt-0.5 size-4 shrink-0 text-ash" />
+          <p>That took too long. Enter your password again.</p>
+        </div>
+      )}
       {mutation.error && (
         <div
           role="alert"

@@ -24,6 +24,7 @@ import { SessionList } from "@/components/sessions/session-list"
 import { SignInRows, SignInTable } from "@/components/sessions/sign-in-list"
 import { ThemePicker } from "@/components/theme-picker"
 import { MyApiTokens } from "@/components/tokens/api-tokens"
+import { TwoFactorCard } from "@/components/two-factor/two-factor-card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -33,6 +34,7 @@ import { api, fieldErrors } from "@/lib/api"
 
 export function AccountView() {
   const demo = useDemo()
+  const { user } = useAuth()
   if (demo) return <DemoAccount />
   return (
     <>
@@ -46,6 +48,13 @@ export function AccountView() {
           note="Saved in this browser. System follows your device's light or dark setting."
         >
           <ThemePicker />
+        </Section>
+        <Section
+          id="two-factor"
+          title="Two-step sign-in"
+          note="After your password, Morche asks for a code from an app on your phone, so a leaked password alone can't get in."
+        >
+          <TwoFactorCard username={user.username} />
         </Section>
         <Section
           id="sessions"

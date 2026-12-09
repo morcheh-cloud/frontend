@@ -72,6 +72,10 @@ function Layer({
     { label: "Email", value: user.email },
     { label: "Role", value: roleLabel(user) },
     { label: "Groups", value: names.join(", ") || "None" },
+    {
+      label: "Two-step",
+      value: user.two_factor ? "On (authenticator app)" : "Off",
+    },
     { label: "Last sign-in", value: timeAgo(user.last_login_at ?? null) },
   ]
 
