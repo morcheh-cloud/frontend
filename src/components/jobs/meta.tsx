@@ -45,6 +45,7 @@ import {
   Shrink,
   Split,
   Truck,
+  WandSparkles,
   Warehouse,
   Zap,
 } from "lucide-react"
@@ -96,6 +97,7 @@ const icons: Record<string, LucideIcon> = {
   "network-tools-install": PackageSearch,
   "package-action": Package,
   "package-refresh": ListRestart,
+  "server-setup": WandSparkles,
   "docker-pull": CloudDownload,
   "docker-prune": BrushCleaning,
   "docker-compose": Layers,
@@ -316,6 +318,8 @@ export function placeHref(job: Job) {
   if (job.kind === "docker-registry-login") return "/containers/registries"
   if (job.kind.startsWith("package-") && job.refs[0])
     return `/servers/${job.refs[0]}/packages`
+  if (job.kind === "server-setup" && job.refs[0])
+    return `/servers/${job.refs[0]}/setup`
   if (job.kind.startsWith("proxy-") && job.refs[0])
     return `/proxy/${job.refs[0]}`
   // Copy/move inside a volume: its file manager at the destination folder.
@@ -348,6 +352,7 @@ export function placeLabel(job: Job) {
   if (job.kind === "network-tools-install") return "Open network discovery"
   if (job.kind.startsWith("proxy-")) return "Open proxy"
   if (job.kind.startsWith("package-")) return "Open packages"
+  if (job.kind === "server-setup") return "Open Quick setup"
   if (
     job.kind === "docker-pull" ||
     job.kind === "docker-image-import" ||

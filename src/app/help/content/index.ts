@@ -25,6 +25,7 @@ import { packages } from "./packages"
 import { ports } from "./ports"
 import { power } from "./power"
 import { processes } from "./processes"
+import { quickSetup } from "./quick-setup"
 import { reverseProxy } from "./reverse-proxy"
 import { scripts } from "./scripts"
 import { serverConfig } from "./server-config"
@@ -62,6 +63,7 @@ export const content: Record<string, GuideSection[]> = {
   ports,
   firewall,
   fail2ban,
+  "quick-setup": quickSetup,
   users,
   services,
   processes,

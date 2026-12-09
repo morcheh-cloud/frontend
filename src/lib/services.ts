@@ -4712,7 +4712,7 @@ export interface ConfigChange {
    * @format uri
    */
   $schema?: string;
-  area: "hosts" | "dns" | "clock" | "network" | "repos";
+  area: "hosts" | "dns" | "clock" | "network" | "repos" | "ssh" | "swap";
   /** @format date-time */
   created_at: string;
   /** The files it changed */
@@ -21900,6 +21900,90 @@ export interface ServerScriptRun {
   timed_out: boolean;
 }
 
+export interface ServerSetup {
+  fail2ban: SetupFail2Ban;
+  /**
+   * A URL to the JSON Schema for this object.
+   * @format uri
+   */
+  $schema?: string;
+  /** How Morche's login can act as root; most steps need root or sudo */
+  access: "root" | "sudo" | "user";
+  auto_updates: SetupAutoUpdates;
+  /** @format date-time */
+  checked_at: string;
+  clock: SetupClock;
+  /** The server is a container (lxc, docker…): swap and some firewalls can't be set inside one */
+  container?: string;
+  /** Docker is installed: published container ports go past ufw and firewalld */
+  docker: boolean;
+  firewall: SetupFirewall;
+  hostname: string;
+  init: "systemd" | "openrc" | "none";
+  login: SetupLogin;
+  memory: SetupMemory;
+  os: SetupOS;
+  /** apt-get, dnf, yum, zypper, apk, pacman, or empty */
+  package_manager: string;
+  /** A Quick setup job under way on this server */
+  running?: Job;
+  ssh: SetupSSHState;
+  updates: SetupUpdates;
+}
+
+export interface ServerSetupBody {
+  /**
+   * A URL to the JSON Schema for this object.
+   * @format uri
+   */
+  $schema?: string;
+  /**
+   * Let these in too; SSH always is
+   * @maxItems 20
+   */
+  firewall_ports?: SetupPort[];
+  /** @maxLength 253 */
+  hostname?: string;
+  /** clock: turn time sync on */
+  ntp?: boolean;
+  ssh?: SetupSSH;
+  /**
+   * What to do; they run in a fixed order
+   * @maxItems 8
+   * @minItems 1
+   */
+  steps: (
+    | "hostname"
+    | "clock"
+    | "swap"
+    | "upgrade"
+    | "auto_updates"
+    | "fail2ban"
+    | "firewall"
+    | "ssh"
+  )[];
+  /**
+   * @format int64
+   * @min 0
+   * @max 16384
+   */
+  swap_mb?: number;
+  /**
+   * 0 = leave the kernel's
+   * @format int64
+   * @min 0
+   * @max 100
+   */
+  swappiness?: number;
+  /**
+   * clock: leave out to keep
+   * @maxLength 64
+   */
+  timezone?: string;
+  /** @default "all" */
+  upgrade_mode?: "all" | "security" | "full";
+}
+
 export interface ServerSignInBody {
   /**
    * A URL to the JSON Schema for this object.
@@ -22564,6 +22648,158 @@ export interface SetStorageFavoriteRequest {
    */
   $schema?: string;
   favorite: boolean;
+}
+
+export interface SetupAutoUpdates {
+  enabled: boolean;
+  /** Morche can turn them on here (apt, dnf) */
+  supported: boolean;
+  /** What does it, when installed */
+  tool?: string;
+}
+
+export interface SetupClock {
+  /** timedatectl can turn time sync on */
+  can_ntp: boolean;
+  /** Time sync is on */
+  ntp: boolean;
+  synced: boolean;
+  timezone: string;
+}
+
+export interface SetupFail2Ban {
+  installed: boolean;
+  running: boolean;
+  /** The sshd jail is on */
+  ssh_jail: boolean;
+}
+
+export interface SetupFirewall {
+  active: boolean;
+  /** Empty = none installed */
+  backend?: "ufw" | "firewalld";
+  /** What Quick setup would install */
+  installer?: string;
+}
+
+export interface SetupLogin {
+  /** How Morche signs in */
+  method: "key" | "password";
+  /** The user Morche signs in as */
+  user: string;
+}
+
+export interface SetupMemory {
+  /**
+   * Free bytes on /
+   * @format int64
+   */
+  disk_free: number;
+  root_fs?: string;
+  /**
+   * A swap size that fits this server, in MB
+   * @format int64
+   */
+  suggested_mb: number;
+  /**
+   * Swap in bytes
+   * @format int64
+   */
+  swap: number;
+  /** /swapfile is already there */
+  swap_file: boolean;
+  /**
+   * RAM in bytes
+   * @format int64
+   */
+  total: number;
+}
+
+export interface SetupOS {
+  id: string;
+  like: string;
+  name: string;
+  version: string;
+}
+
+export interface SetupPort {
+  /**
+   * @format int64
+   * @min 1
+   * @max 65535
+   */
+  port: number;
+  /** @default "tcp" */
+  protocol?: "tcp" | "udp";
+}
+
+export interface SetupSSH {
+  /** Turn X11 forwarding off */
+  no_x11?: boolean;
+  /** Close connections whose client stopped answering (ClientAlive 300 s × 2) */
+  drop_dead?: boolean;
+  /**
+   * Seconds to finish signing in; 0 = keep
+   * @format int64
+   * @min 0
+   * @max 600
+   */
+  login_grace_seconds?: number;
+  /**
+   * 0 = keep
+   * @format int64
+   * @min 0
+   * @max 10
+   */
+  max_auth_tries?: number;
+  /** false = keys only. Refused while Morche itself signs in with a password */
+  password_login?: boolean;
+  /** Leave out to keep what it is; prohibit-password = root only with a key */
+  root_login?: "no" | "prohibit-password";
+}
+
+export interface SetupSSHState {
+  x11_forwarding: boolean;
+  /** @format int64 */
+  client_alive_interval: number;
+  /** sshd_config reads sshd_config.d */
+  drop_ins: boolean;
+  /** PermitEmptyPasswords */
+  empty_passwords: boolean;
+  kbd_interactive: boolean;
+  /** @format int64 */
+  login_grace_seconds: number;
+  /** @format int64 */
+  max_auth_tries?: number;
+  /** Morche's own drop-in is there */
+  morche: boolean;
+  password_login: boolean;
+  permit_root_login?: string;
+  /** @format int64 */
+  port?: number;
+  /** sshd's settings could be read (needs root or sudo) */
+  readable: boolean;
+}
+
+export interface SetupUpdates {
+  /**
+   * Packages with an update waiting, by the lists on the server
+   * @format int64
+   */
+  count: number;
+  /** The package manager could say without downloading anything */
+  known: boolean;
+  /**
+   * When the package lists were last downloaded (Unix seconds); 0 = unknown
+   * @format double
+   */
+  lists_at?: number;
+  reboot_required: boolean;
+  /**
+   * Of them, security updates (apt only)
+   * @format int64
+   */
+  security: number;
 }
 
 export interface ShareStorageFileRequest {
@@ -40281,7 +40517,7 @@ export class Api<
      */
     keepConfigChange: (
       id: string,
-      area: "hosts" | "dns" | "clock" | "network" | "repos",
+      area: "hosts" | "dns" | "clock" | "network" | "repos" | "ssh" | "swap",
       params: RequestParams = {},
     ) =>
       this.request<void, ErrorModel>({
@@ -40301,7 +40537,7 @@ export class Api<
     listConfigChanges: (
       id: string,
       query?: {
-        area?: "hosts" | "dns" | "clock" | "network" | "repos";
+        area?: "hosts" | "dns" | "clock" | "network" | "repos" | "ssh" | "swap";
       },
       params: RequestParams = {},
     ) =>
@@ -40447,7 +40683,7 @@ export class Api<
      */
     undoConfigChange: (
       id: string,
-      area: "hosts" | "dns" | "clock" | "network" | "repos",
+      area: "hosts" | "dns" | "clock" | "network" | "repos" | "ssh" | "swap",
       params: RequestParams = {},
     ) =>
       this.request<void, ErrorModel>({
@@ -42831,6 +43067,45 @@ export class Api<
         path: `/servers/${id}/services/${unit}/logs/stream`,
         method: "GET",
         query: query,
+        ...params,
+      }),
+  };
+  quickSetup = {
+    /**
+     * @description Updates, automatic updates, firewall, fail2ban, sshd's settings, the clock, swap and its name, read in one SSH round trip. Read-only.
+     *
+     * @tags Quick setup
+     * @name GetServerSetup
+     * @summary What a server has of the usual setup
+     * @request GET:/servers/{id}/setup
+     */
+    getServerSetup: (id: string, params: RequestParams = {}) =>
+      this.request<ServerSetup, ErrorModel>({
+        path: `/servers/${id}/setup`,
+        method: "GET",
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * @description Checked at once (root or sudo, what can't work here, an sshd change that would lock Morche out), then runs as a background job (kind `server-setup`), one step after another; a step that fails doesn't stop the others. Its result lists each step. The firewall and sshd steps wait for a fresh sign-in before they keep the change, and undo it otherwise. 409 while one runs or packages are being changed.
+     *
+     * @tags Quick setup
+     * @name RunServerSetup
+     * @summary Run Quick setup
+     * @request POST:/servers/{id}/setup
+     */
+    runServerSetup: (
+      id: string,
+      data: ServerSetupBody,
+      params: RequestParams = {},
+    ) =>
+      this.request<Job, ErrorModel>({
+        path: `/servers/${id}/setup`,
+        method: "POST",
+        body: data,
+        type: ContentType.Json,
+        format: "json",
         ...params,
       }),
   };

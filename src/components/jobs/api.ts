@@ -205,6 +205,17 @@ export function refreshAfterJob(qc: QueryClient, job: Job) {
     return
   }
   for (const ref of job.refs) {
+    // Quick setup touches most of a server's pages.
+    if (job.kind === "server-setup") {
+      for (const root of [
+        "server-setup",
+        "firewall",
+        "fail2ban",
+        "packages",
+        "server-config",
+      ])
+        qc.invalidateQueries({ queryKey: [root, ref] })
+    }
     if (job.kind === "firewall-install" || job.kind === "firewall-apply") {
       qc.invalidateQueries({ queryKey: ["firewall", ref] })
     }

@@ -27,6 +27,7 @@ import {
   SquareTerminal,
   Users,
   UsersRound,
+  WandSparkles,
 } from "lucide-react"
 
 import { atLeast, type Level } from "@/components/auth/level"
@@ -187,6 +188,14 @@ export const sectionGroups: SectionGroup[] = [
   {
     label: "Security",
     sections: [
+      {
+        slug: "setup",
+        label: "Quick setup",
+        icon: WandSparkles,
+        summary:
+          "Get the server ready step by step: updates, firewall, fail2ban, SSH, time and swap.",
+        ready: true,
+      },
       {
         slug: "fail2ban",
         label: "Fail2ban",
