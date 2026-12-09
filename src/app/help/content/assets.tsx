@@ -608,6 +608,63 @@ export const assets: GuideSection[] = [
     ),
   },
   {
+    id: "network-alerts",
+    title: "Alerts for new devices",
+    body: (
+      <>
+        <P>
+          When a device shows up on the network for the first time, Morche tells
+          you: set it in the <UI>New devices</UI> card on{" "}
+          <UI>Discovery › Network</UI> (Owner).
+        </P>
+        <Table
+          head={["Choice", "What's sent"]}
+          rows={[
+            [
+              <UI key="a">Every new device</UI>,
+              "A message for anything seen for the first time (the default).",
+            ],
+            [
+              <UI key="u">Only unidentified ones</UI>,
+              "Only devices Morche couldn't type, or with a randomised MAC: the ones nobody can name at a glance.",
+            ],
+            [
+              <UI key="o">Don't send</UI>,
+              "No message; the event below is still published.",
+            ],
+          ]}
+        />
+        <P>
+          Messages go to the channels you tick, or the workspace's default
+          channels. One device is one message with its address, type, maker, MAC
+          and switch port; several found in the same read are one summary. Each
+          new device is also the event <C>network.device_new</C>, for
+          automations and webhooks.
+        </P>
+        <List>
+          <li>
+            The first read of a workspace's network is taken as what's normal:
+            nothing is sent for it.
+          </li>
+          <li>
+            A device a discovery rule ignores, and Morche's own servers, are
+            never new: add an Ignore rule for a guest Wi-Fi range you don't want
+            to hear about.
+          </li>
+          <li>
+            Only devices are counted, by MAC: a known device that changes its
+            address isn't new; it shows under <UI>Changed</UI>.
+          </li>
+        </List>
+        <Example title="Shut a stranger out">
+          An automation on <C>network.device_new</C> with a filter on the event
+          runs a script on the firewall server that blocks the MAC, and posts to
+          the team's channel.
+        </Example>
+      </>
+    ),
+  },
+  {
     id: "network-troubleshooting",
     title: "When network discovery finds too little",
     body: (

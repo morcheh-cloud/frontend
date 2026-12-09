@@ -2,6 +2,7 @@
 
 import { useQuery } from "@tanstack/react-query"
 import {
+  BellRing,
   CircleCheck,
   KeyRound,
   Map as MapIcon,
@@ -17,6 +18,7 @@ import {
 import Link from "next/link"
 import { useState } from "react"
 import { toast } from "sonner"
+import { useChannels } from "@/app/(panel)/alerts/api"
 import { ToggleRow } from "@/app/(panel)/cronjobs/components/editor-parts"
 import {
   Empty,
@@ -40,6 +42,7 @@ import { useIsPhone } from "@/hooks/useIsPhone"
 import { useOpen } from "@/hooks/useOpen"
 import { api, fieldErrors } from "@/lib/api"
 import type {
+  NetworkAlerts,
   NetworkController,
   NetworkScan,
   SNMPCredential,
@@ -53,6 +56,7 @@ import {
   useNetworkScanner,
   useNetworkSetup,
   useRunDiscovery,
+  useSaveNetworkAlerts,
   useSaveNetworkController,
   useSaveNetworkScan,
   useSaveSNMPCredential,
@@ -208,6 +212,7 @@ function Setup({ phone }: { phone: boolean }) {
             onEdit={(item) => edit({ kind: "scan", item })}
           />
           <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] content-start gap-6">
+            {s && <AlertsCard alerts={s.alerts} can={can.own} />}
             <Credentials
               creds={creds}
               can={can.own}
@@ -777,6 +782,133 @@ function Scanner({
         </div>
       )}
     </div>
+  )
+}
+
+// ---- New devices ----
+
+const alertModes = [
+  {
+    value: "all",
+    label: "Every new device",
+    hint: "Anything that shows up for the first time.",
+  },
+  {
+    value: "unknown",
+    label: "Only unidentified ones",
+    hint: "No type could be worked out, or the MAC is randomised.",
+  },
+  {
+    value: "off",
+    label: "Don't send",
+    hint: "Automations and webhooks still get the event.",
+  },
+] as const
+
+function AlertsCard({ alerts, can }: { alerts: NetworkAlerts; can: boolean }) {
+  const save = useSaveNetworkAlerts()
+  const channels = useChannels()
+  const change = (patch: Partial<NetworkAlerts>) =>
+    save.mutate(
+      { ...alerts, ...patch },
+      {
+        onSuccess: () => toast.success("Saved"),
+        onError: (e) => toast.error(e.message),
+      },
+    )
+  return (
+    <section className="min-w-0 rounded-2xl border border-border p-4">
+      <div className="flex items-start gap-3">
+        <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-warning/12 text-warning">
+          <BellRing className="size-4" />
+        </span>
+        <div className="min-w-0 flex-1">
+          <h2 className="text-body font-medium">New devices</h2>
+          <p className="text-caption text-muted-foreground">
+            {alerts.baselined
+              ? "A device seen for the first time is sent to your channels. Ignore rules and Morche's own servers never are."
+              : "The first network read is taken as what's normal: from the next one, a device seen for the first time is sent to your channels."}
+          </p>
+        </div>
+      </div>
+      <fieldset disabled={!can || save.isPending} className="mt-3 grid gap-2">
+        <legend className="sr-only">What to send</legend>
+        {alertModes.map((m) => (
+          <button
+            key={m.value}
+            type="button"
+            aria-pressed={alerts.mode === m.value}
+            onClick={() => change({ mode: m.value })}
+            className="flex min-h-11 items-start gap-3 rounded-xl border border-border px-3 py-2 text-start hover:bg-subtle disabled:opacity-60 aria-pressed:border-brand aria-pressed:bg-brand-soft/60"
+          >
+            <span
+              aria-hidden
+              className={cn(
+                "mt-1 size-3.5 shrink-0 rounded-full border-2",
+                alerts.mode === m.value
+                  ? "border-brand bg-brand shadow-[inset_0_0_0_2px_var(--color-card)]"
+                  : "border-mist",
+              )}
+            />
+            <span className="min-w-0">
+              <span className="block text-body-sm font-medium">{m.label}</span>
+              <span className="block text-caption text-muted-foreground">
+                {m.hint}
+              </span>
+            </span>
+          </button>
+        ))}
+      </fieldset>
+      {alerts.mode !== "off" && (
+        <div className="mt-3">
+          <p className="text-caption text-ash">
+            Send to (none ticked = the default channels)
+          </p>
+          <div className="mt-1.5 flex flex-wrap gap-1.5">
+            {(channels.data ?? []).map((c) => {
+              const on = alerts.channel_ids.includes(c.id)
+              return (
+                <button
+                  key={c.id}
+                  type="button"
+                  aria-pressed={on}
+                  disabled={!can || save.isPending}
+                  onClick={() =>
+                    change({
+                      channel_ids: on
+                        ? alerts.channel_ids.filter((x) => x !== c.id)
+                        : [...alerts.channel_ids, c.id],
+                    })
+                  }
+                  className="inline-flex h-9 items-center rounded-full border border-border px-3 text-body-sm hover:bg-subtle disabled:opacity-60 aria-pressed:border-brand aria-pressed:bg-brand-soft aria-pressed:text-brand-strong"
+                >
+                  {c.name}
+                  {c.is_default && (
+                    <span className="ms-1 text-caption text-ash">default</span>
+                  )}
+                </button>
+              )
+            })}
+            {channels.data?.length === 0 && (
+              <span className="text-body-sm text-ash">
+                No channels yet:{" "}
+                <Link href="/alerts/channels" className="text-brand">
+                  add one
+                </Link>
+                .
+              </span>
+            )}
+          </div>
+        </div>
+      )}
+      <p className="mt-3 text-caption text-ash">
+        Each new device is also the event <code>network.device_new</code>:{" "}
+        <Link href="/automations/new" className="text-brand">
+          an automation
+        </Link>{" "}
+        can react to it.
+      </p>
+    </section>
   )
 }
 

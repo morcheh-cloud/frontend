@@ -166,6 +166,12 @@ export const automations: GuideSection[] = [
               </>,
               "A compose project was deployed (git deploys only when something new was deployed).",
             ],
+            [
+              <>
+                New device on the network <C>network.device_new</C>
+              </>,
+              "Asset discovery saw a device on the network for the first time (not one of Morche's servers, not ignored by a discovery rule). data has its ips, mac, vendor, type and the switch port.",
+            ],
           ]}
         />
         <P>

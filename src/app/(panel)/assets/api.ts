@@ -13,6 +13,7 @@ import type {
   AssetNote,
   AssetOwnerRule,
   AssetSettings,
+  NetworkAlerts,
   NetworkController,
   NetworkDiscoverySetup,
   NetworkScan,
@@ -368,6 +369,9 @@ export const useSaveNetworkController = () =>
   )
 export const useDeleteNetworkController = () =>
   useSetupWrite((ws, id: string) => api.assets.deleteNetworkController(ws, id))
+
+export const useSaveNetworkAlerts = () =>
+  useSetupWrite((ws, v: NetworkAlerts) => api.assets.setNetworkAlerts(ws, v))
 
 export function useTestNetworkController() {
   const ws = useWs()

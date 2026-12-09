@@ -14524,6 +14524,23 @@ export interface Network {
   tx_bytes_total: number;
 }
 
+export interface NetworkAlerts {
+  /**
+   * A URL to the JSON Schema for this object.
+   * @format uri
+   */
+  $schema?: string;
+  /** The first read is done: from now on new devices are told */
+  baselined: boolean;
+  /**
+   * Where messages go; empty = the workspace's default channels
+   * @maxItems 20
+   */
+  channel_ids: string[];
+  /** all = every new device; unknown = only ones Morche can't identify (no type, or a randomised MAC); off = only the event */
+  mode: "off" | "unknown" | "all";
+}
+
 export interface NetworkBody {
   /**
    * A URL to the JSON Schema for this object.
@@ -14591,6 +14608,7 @@ export interface NetworkDiscoverySetup {
    * @format uri
    */
   $schema?: string;
+  alerts: NetworkAlerts;
   controllers: NetworkController[];
   credentials: SNMPCredential[];
   scans: NetworkScan[];
@@ -24152,7 +24170,7 @@ export interface StorageUsagePoint {
 
 export interface Subject {
   id: string;
-  /** server, monitor, database, cluster, cronjob, project, alert-rule, automation or webhook */
+  /** server, monitor, database, cluster, cronjob, project, alert-rule, automation, webhook or device */
   kind: string;
   name: string;
 }
@@ -28138,6 +28156,28 @@ export class Api<
     ) =>
       this.request<AssetSettings, ErrorModel>({
         path: `/workspaces/${id}/asset-settings`,
+        method: "PUT",
+        body: data,
+        type: ContentType.Json,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * @description Each new device is also the event network.device_new, whatever this says (automations and webhooks).
+     *
+     * @tags Assets
+     * @name SetNetworkAlerts
+     * @summary Choose what's told about new devices on the network
+     * @request PUT:/workspaces/{id}/network-alerts
+     */
+    setNetworkAlerts: (
+      id: string,
+      data: NetworkAlerts,
+      params: RequestParams = {},
+    ) =>
+      this.request<NetworkDiscoverySetup, ErrorModel>({
+        path: `/workspaces/${id}/network-alerts`,
         method: "PUT",
         body: data,
         type: ContentType.Json,

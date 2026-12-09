@@ -430,6 +430,10 @@ morche api GET /jobs`}</Code>
               <C key="t">deploy.succeeded</C>,
               "A compose project was deployed.",
             ],
+            [
+              <C key="t">network.device_new</C>,
+              "Asset discovery saw a device on the network for the first time.",
+            ],
             [<C key="t">automation.failed</C>, "An automation's run failed."],
             [<C key="t">test.ping</C>, "Only from Send a test."],
           ]}
