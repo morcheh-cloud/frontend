@@ -24,9 +24,21 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { Button } from "@/components/ui/button"
 import type { Graph, LinkData, NodeBase } from "./graph"
 import { matches, type Selection } from "./meta"
-import { FloatEdge, HubNode, LinkEdge, NetworkNode, ServerNode } from "./nodes"
+import {
+  DeviceNode,
+  FloatEdge,
+  HubNode,
+  LinkEdge,
+  NetworkNode,
+  ServerNode,
+} from "./nodes"
 
-const nodeTypes = { server: ServerNode, network: NetworkNode, hub: HubNode }
+const nodeTypes = {
+  server: ServerNode,
+  network: NetworkNode,
+  hub: HubNode,
+  device: DeviceNode,
+}
 const edgeTypes = { link: LinkEdge, float: FloatEdge }
 
 type Positions = Record<string, { x: number; y: number }>

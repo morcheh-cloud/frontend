@@ -23,7 +23,13 @@ import type {
   Subnet,
 } from "@/lib/services"
 
-export const views = ["networks", "reach", "matrix", "morche"] as const
+export const views = [
+  "networks",
+  "reach",
+  "matrix",
+  "morche",
+  "physical",
+] as const
 export type View = (typeof views)[number]
 
 export const viewItems: readonly { value: View; label: string }[] = [
@@ -31,6 +37,7 @@ export const viewItems: readonly { value: View; label: string }[] = [
   { value: "reach", label: "Reachability" },
   { value: "matrix", label: "Matrix" },
   { value: "morche", label: "From Morche" },
+  { value: "physical", label: "Physical" },
 ]
 
 export function useNetworkFilters() {
@@ -41,6 +48,7 @@ export function useNetworkFilters() {
       containers: parseAsBoolean.withDefault(false),
       ipv6: parseAsBoolean.withDefault(false),
       problems: parseAsBoolean.withDefault(false),
+      gear: parseAsBoolean.withDefault(false),
     },
     { history: "replace" },
   )
@@ -53,6 +61,7 @@ export type Selection =
   | { kind: "server"; id: string }
   | { kind: "network"; id: string }
   | { kind: "link"; from: string; to: string }
+  | { kind: "device"; id: string }
 
 export type Tone = "success" | "warning" | "destructive" | "muted"
 

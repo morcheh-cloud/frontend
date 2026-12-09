@@ -1,8 +1,17 @@
 import dagre from "@dagrejs/dagre"
 import { type Edge, MarkerType, type Node } from "@xyflow/react"
-
+import {
+  deviceOf,
+  deviceTypeOf,
+} from "@/app/(panel)/assets/components/discovery-meta"
 import { statusMeta } from "@/app/(panel)/servers/components/meta"
-import type { NetworkMap, NetworkServer, Reach, Subnet } from "@/lib/services"
+import type {
+  AssetDiscovery,
+  NetworkMap,
+  NetworkServer,
+  Reach,
+  Subnet,
+} from "@/lib/services"
 import {
   type Filters,
   formatMs,
@@ -28,6 +37,10 @@ export type NodeBase = {
 export type ServerData = NodeBase & { entry: NetworkServer }
 export type NetData = NodeBase & { network: Subnet }
 export type HubData = NodeBase
+export type DeviceData = NodeBase & {
+  item: AssetDiscovery
+  device: Record<string, unknown>
+}
 
 export type LinkData = {
   stroke: string
@@ -156,7 +169,10 @@ function place(nodes: Node[], edges: Edge[], rankdir: "LR" | "TB") {
   for (const n of nodes) {
     g.setNode(n.id, {
       width: NODE_WIDTH,
-      height: n.type === "server" ? SERVER_HEIGHT : NETWORK_HEIGHT,
+      height:
+        n.type === "server" || n.type === "device"
+          ? SERVER_HEIGHT
+          : NETWORK_HEIGHT,
     })
   }
   for (const e of edges) g.setEdge(e.source, e.target)
@@ -319,4 +335,130 @@ export function morcheGraph(
     }
   })
   return { nodes, edges }
+}
+
+// ---- Physical: the devices network discovery found, wired together ----
+
+type DeviceLink = {
+  device: string
+  name: string
+  local_port?: string
+  remote_port?: string
+  via: string
+}
+
+// Routers and switches with what's plugged into them (from the switches' MAC
+// tables, LLDP/CDP and controllers); a device nothing places hangs off the
+// gateway with a dotted line.
+export function physicalGraph(
+  items: AssetDiscovery[],
+  filters: { gear: boolean },
+  phone: boolean,
+): Graph {
+  const flow = phone ? "down" : "right"
+  type Entry = { item: AssetDiscovery; d: Record<string, unknown>; id: string }
+  const entries: Entry[] = []
+  const byKey = new Map<string, Entry>()
+  for (const x of items) {
+    if (x.gone) continue
+    const d =
+      x.kind === "network_device"
+        ? x.data
+        : (x.data?.device as Record<string, unknown> | undefined)
+    if (!d) continue
+    const type = typeof d.type === "string" ? d.type : "unknown"
+    if (filters.gear && !deviceOf(type).network) continue
+    const key = typeof d.key === "string" ? d.key : x.key
+    if (byKey.has(key)) continue
+    const e = { item: x, d, id: `d:${key}` }
+    entries.push(e)
+    byKey.set(key, e)
+  }
+  const nodes: Node[] = entries.map((e) => ({
+    id: e.id,
+    type: "device",
+    position: { x: 0, y: 0 },
+    data: {
+      item: e.item,
+      device: e.d,
+      flow,
+      text: `${e.item.title} ${e.item.detail} ${String(e.d.mac ?? "")}`.toLowerCase(),
+      selection: { kind: "device", id: e.item.id },
+    } satisfies DeviceData,
+  }))
+  const edges: Edge<LinkData>[] = []
+  const linked = new Set<string>()
+  const seen = new Set<string>()
+  for (const e of entries) {
+    for (const l of (Array.isArray(e.d.links)
+      ? e.d.links
+      : []) as DeviceLink[]) {
+      const other = byKey.get(l.device)
+      if (!other) continue
+      const pair = [e.id, other.id].sort().join("|")
+      if (seen.has(pair)) continue
+      seen.add(pair)
+      // Network gear flows from the gateway outwards.
+      const [from, to] =
+        e.d.gateway || (deviceTypeOf(e.item) === "router" && !other.d.gateway)
+          ? [e, other]
+          : [other, e]
+      const ports =
+        from === e
+          ? [l.local_port, l.remote_port]
+          : [l.remote_port, l.local_port]
+      edges.push({
+        id: `l:${pair}`,
+        type: "link",
+        source: from.id,
+        target: to.id,
+        data: {
+          stroke: lineColor,
+          label: ports.filter(Boolean).join(" ↔ ") || l.via.toUpperCase(),
+        },
+      })
+      linked.add(e.id).add(other.id)
+    }
+  }
+  for (const e of entries) {
+    const a = e.d.attached as
+      | { device: string; port?: string; wifi?: boolean }
+      | undefined
+    const sw = a && byKey.get(a.device)
+    if (!sw) continue
+    edges.push({
+      id: `a:${e.id}`,
+      type: "link",
+      source: sw.id,
+      target: e.id,
+      data: {
+        stroke: a.wifi ? vpnColor : lineColor,
+        dashed: a.wifi,
+        label: a.wifi ? "Wi-Fi" : a.port,
+      },
+    })
+    linked.add(e.id).add(sw.id)
+  }
+  // Unplaced devices hang off the gateway of their /24, if one was seen:
+  // a server elsewhere (a cloud machine) stays on its own.
+  const prefix = (ip: string) => ip.split(".").slice(0, 3).join(".")
+  const ipsOf = (e: Entry) =>
+    Array.isArray(e.d.ips) ? (e.d.ips as string[]) : []
+  const gateways = entries.filter(
+    (e) => e.d.gateway || deviceTypeOf(e.item) === "router",
+  )
+  for (const e of entries) {
+    if (linked.has(e.id) || gateways.includes(e)) continue
+    const nets = new Set(ipsOf(e).map(prefix))
+    const gw = gateways.find((g) => ipsOf(g).some((ip) => nets.has(prefix(ip))))
+    if (!gw) continue
+    edges.push({
+      id: `g:${e.id}`,
+      type: "link",
+      source: gw.id,
+      target: e.id,
+      data: { stroke: "var(--color-mist)", dotted: true },
+    })
+  }
+  return { nodes: place(nodes, edges, phone ? "TB" : "LR"), edges }
 }

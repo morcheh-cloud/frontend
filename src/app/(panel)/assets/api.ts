@@ -8,9 +8,15 @@ import type {
   Asset,
   AssetBody,
   AssetBulkBody,
+  AssetDiscoveryRule,
+  AssetDiscoverySource,
   AssetNote,
   AssetOwnerRule,
   AssetSettings,
+  NetworkController,
+  NetworkDiscoverySetup,
+  NetworkScan,
+  SNMPCredential,
 } from "@/lib/services"
 
 export const assetKeys = {
@@ -22,6 +28,11 @@ export const assetKeys = {
   rules: (ws: string) => ["assets", "rules", ws] as const,
   settings: (ws: string) => ["assets", "settings", ws] as const,
   discoveries: (ws: string) => ["assets", "discoveries", ws] as const,
+  discoveryRules: (ws: string) => ["assets", "discovery-rules", ws] as const,
+  discoverySources: (ws: string) =>
+    ["assets", "discovery-sources", ws] as const,
+  network: (ws: string) => ["assets", "network-discovery", ws] as const,
+  scanner: (server: string) => ["assets", "network-scanner", server] as const,
 }
 
 const notFound = (count: number, error: Error) =>
@@ -211,10 +222,12 @@ export function useDiscoveries(workspaceId?: string) {
   })
 }
 
+// Look now: every source that's on, or only the ones named.
 export function useRunDiscovery() {
   const ws = useWs()
   return useMutation({
-    mutationFn: () => api.assets.runAssetDiscovery(ws),
+    mutationFn: (sources?: string[]) =>
+      api.assets.runAssetDiscovery(ws, sources?.length ? { sources } : {}),
   })
 }
 
@@ -229,12 +242,154 @@ export function useSetDiscoveryState() {
   })
 }
 
+export function useSeenDiscoveryChanges() {
+  const qc = useQueryClient()
+  const ws = useWs()
+  return useMutation({
+    mutationFn: (ids: string[]) =>
+      api.assets.seenAssetDiscoveryChanges(ws, { ids }),
+    onSuccess: () =>
+      qc.invalidateQueries({ queryKey: assetKeys.discoveries(ws) }),
+  })
+}
+
+// Lists findings as hand-entered assets; machines on a platform are skipped.
 export function useTrackDiscovery() {
   const qc = useQueryClient()
   const ws = useWs()
   return useMutation({
-    mutationFn: (id: string) => api.assets.trackAssetDiscovery(ws, { id }),
+    mutationFn: (ids: string[]) => api.assets.trackAssetDiscovery(ws, { ids }),
     onSuccess: () => invalidate(qc),
+  })
+}
+
+export function useDiscoveryRules(workspaceId?: string) {
+  const ws = useWs(workspaceId)
+  return useQuery({
+    queryKey: assetKeys.discoveryRules(ws),
+    queryFn: () => api.assets.getAssetDiscoveryRules(ws).then((r) => r.items),
+    enabled: !!ws,
+  })
+}
+
+export function useSaveDiscoveryRules() {
+  const qc = useQueryClient()
+  const ws = useWs()
+  return useMutation({
+    mutationFn: (v: { items: AssetDiscoveryRule[]; apply_now: boolean }) =>
+      api.assets.setAssetDiscoveryRules(ws, v),
+    onSuccess: (r) => {
+      qc.setQueryData(assetKeys.discoveryRules(ws), r.items)
+      if (r.ignored + r.listed > 0) invalidate(qc)
+    },
+  })
+}
+
+export function useDiscoverySources(workspaceId?: string) {
+  const ws = useWs(workspaceId)
+  return useQuery({
+    queryKey: assetKeys.discoverySources(ws),
+    queryFn: () => api.assets.getAssetDiscoverySources(ws),
+    enabled: !!ws,
+    refetchInterval: 30_000,
+  })
+}
+
+export function useSaveDiscoverySources() {
+  const qc = useQueryClient()
+  const ws = useWs()
+  return useMutation({
+    mutationFn: (
+      items: Pick<AssetDiscoverySource, "source" | "enabled" | "hours">[],
+    ) =>
+      api.assets.setAssetDiscoverySources(ws, {
+        items: items.map((i) => ({
+          ...i,
+          found: 0,
+          ok: false,
+          problems: [],
+          targets: 0,
+        })),
+      }),
+    onSuccess: (r) => qc.setQueryData(assetKeys.discoverySources(ws), r),
+  })
+}
+
+// ---- Network discovery setup ----
+
+export function useNetworkSetup(workspaceId?: string) {
+  const ws = useWs(workspaceId)
+  return useQuery({
+    queryKey: assetKeys.network(ws),
+    queryFn: () => api.assets.getNetworkDiscovery(ws),
+    enabled: !!ws,
+    refetchInterval: 30_000,
+  })
+}
+
+// Every write answers the whole setup: it goes straight into the cache.
+function useSetupWrite<V>(
+  fn: (ws: string, v: V) => Promise<NetworkDiscoverySetup>,
+) {
+  const qc = useQueryClient()
+  const ws = useWs()
+  return useMutation({
+    mutationFn: (v: V) => fn(ws, v),
+    onSuccess: (s) => {
+      qc.setQueryData(assetKeys.network(ws), s)
+      qc.invalidateQueries({ queryKey: assetKeys.discoverySources(ws) })
+    },
+  })
+}
+
+export const useSaveNetworkScan = () =>
+  useSetupWrite((ws, v: { id?: string; body: NetworkScan }) =>
+    v.id
+      ? api.assets.updateNetworkScan(ws, v.id, v.body)
+      : api.assets.createNetworkScan(ws, v.body),
+  )
+export const useDeleteNetworkScan = () =>
+  useSetupWrite((ws, id: string) => api.assets.deleteNetworkScan(ws, id))
+
+export const useSaveSNMPCredential = () =>
+  useSetupWrite((ws, v: { id?: string; body: SNMPCredential }) =>
+    v.id
+      ? api.assets.updateSnmpCredential(ws, v.id, v.body)
+      : api.assets.createSnmpCredential(ws, v.body),
+  )
+export const useDeleteSNMPCredential = () =>
+  useSetupWrite((ws, id: string) => api.assets.deleteSnmpCredential(ws, id))
+
+export const useSaveNetworkController = () =>
+  useSetupWrite((ws, v: { id?: string; body: NetworkController }) =>
+    v.id
+      ? api.assets.updateNetworkController(ws, v.id, v.body)
+      : api.assets.createNetworkController(ws, v.body),
+  )
+export const useDeleteNetworkController = () =>
+  useSetupWrite((ws, id: string) => api.assets.deleteNetworkController(ws, id))
+
+export function useTestNetworkController() {
+  const ws = useWs()
+  return useMutation({
+    mutationFn: (v: NetworkController & { saved_id?: string }) =>
+      api.assets.testNetworkController(ws, v),
+  })
+}
+
+// What a server can do as a scanner (tools, root, its networks).
+export function useNetworkScanner(server: string) {
+  return useQuery({
+    queryKey: assetKeys.scanner(server),
+    queryFn: () => api.assets.getNetworkScanner(server),
+    enabled: !!server,
+    retry: false,
+  })
+}
+
+export function useInstallNetworkTools() {
+  return useMutation({
+    mutationFn: (server: string) => api.assets.installNetworkTools(server),
   })
 }
 

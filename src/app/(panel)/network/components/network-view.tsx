@@ -4,12 +4,15 @@ import {
   ChevronLeft,
   Network,
   RefreshCw,
+  Router,
   Search,
   Waypoints,
 } from "lucide-react"
 import Link from "next/link"
 import { type ReactNode, useMemo, useState } from "react"
-
+import { useDiscoveries } from "@/app/(panel)/assets/api"
+import { FindingLayer } from "@/app/(panel)/assets/components/discovery-layers"
+import { useAssetsCan } from "@/app/(panel)/assets/components/permissions"
 import {
   Empty,
   SearchBox,
@@ -24,12 +27,12 @@ import { useBackOr } from "@/hooks/useBack"
 import { useIsPhone } from "@/hooks/useIsPhone"
 import { useNow } from "@/hooks/useNow"
 import { useOpen } from "@/hooks/useOpen"
-import type { NetworkMap } from "@/lib/services"
+import type { AssetDiscovery, NetworkMap } from "@/lib/services"
 import { cn } from "@/lib/utils"
 import { useNetworkMap, useRescan } from "../api"
 import { Canvas, type LegendItem } from "./canvas"
 import { DetailsLayer } from "./details"
-import { morcheGraph, networksGraph, reachGraph } from "./graph"
+import { morcheGraph, networksGraph, physicalGraph, reachGraph } from "./graph"
 import { Matrix } from "./matrix"
 import {
   type Filters,
@@ -63,6 +66,15 @@ const legends: Record<Filters["view"], LegendItem[]> = {
     { label: "Unreachable", stroke: "var(--destructive)", dash: "4 3" },
     { label: "Not checked", stroke: "var(--color-mist)", dash: "2 3" },
   ],
+  physical: [
+    { label: "Cable (port)", stroke: line },
+    { label: "Wi-Fi", stroke: "var(--color-brand)", dash: "4 3" },
+    {
+      label: "Same network, port not known",
+      stroke: "var(--color-mist)",
+      dash: "2 3",
+    },
+  ],
 }
 
 // The whole fleet's networking on one screen, filling everything under the
@@ -81,6 +93,9 @@ function Page({ phone }: { phone: boolean }) {
   const [selection, setSelection] = useState<Selection | null>(null)
   const [open, setOpen] = useOpen("network-details")
   const map = query.data
+  const found = useDiscoveries()
+  const can = useAssetsCan()
+  const devices = found.data?.items ?? []
 
   const select = (next: Selection) => {
     setSelection(next)
@@ -96,6 +111,8 @@ function Page({ phone }: { phone: boolean }) {
       onRetry={() => query.refetch()}
       filters={filters}
       onSelect={select}
+      devices={devices}
+      devicesLoading={found.isPending}
     />
   )
   const props = {
@@ -114,15 +131,25 @@ function Page({ phone }: { phone: boolean }) {
       ) : (
         <DesktopPage {...props}>{content}</DesktopPage>
       )}
-      {map && (
-        <DetailsLayer
-          map={map}
-          selection={selection}
+      {selection?.kind === "device" ? (
+        <FindingLayer
           open={open}
           onOpenChange={setOpen}
-          onSelect={select}
+          item={devices.find((d) => d.id === selection.id)}
           phone={phone}
+          can={can.discover}
         />
+      ) : (
+        map && (
+          <DetailsLayer
+            map={map}
+            selection={selection}
+            open={open}
+            onOpenChange={setOpen}
+            onSelect={select}
+            phone={phone}
+          />
+        )
       )}
     </>
   )
@@ -136,8 +163,12 @@ function Body({
   onRetry,
   filters,
   onSelect,
+  devices,
+  devicesLoading,
 }: {
   phone: boolean
+  devices: AssetDiscovery[]
+  devicesLoading: boolean
   map: NetworkMap | undefined
   loading: boolean
   error?: string
@@ -146,13 +177,61 @@ function Body({
   onSelect: (selection: Selection) => void
 }) {
   const { view, q, containers, ipv6, problems } = filters
+  const physical = useMemo(
+    () =>
+      view === "physical"
+        ? physicalGraph(devices, { gear: filters.gear }, phone)
+        : null,
+    [view, devices, filters.gear, phone],
+  )
   const graph = useMemo(() => {
-    if (!map || view === "matrix") return null
+    if (!map || view === "matrix" || view === "physical") return null
     if (view === "reach") return reachGraph(map, { problems })
     if (view === "morche") return morcheGraph(map, { problems })
     return networksGraph(map, { containers, ipv6 }, phone)
   }, [map, view, containers, ipv6, problems, phone])
 
+  if (view === "physical") {
+    if (devicesLoading) {
+      return (
+        <Empty
+          icon={Waypoints}
+          title="Reading what discovery found…"
+          body="The devices on your network and how they connect."
+          className="m-4 md:m-6"
+        />
+      )
+    }
+    if (!physical || physical.nodes.length === 0) {
+      return (
+        <Empty
+          icon={Router}
+          title="No devices found yet"
+          body="Network discovery finds switches, routers, printers and the rest from a server inside the network, with the switch port each one is on."
+          action={
+            <Button
+              nativeButton={false}
+              render={<Link href="/assets/discovery/network" />}
+            >
+              Set up network discovery
+            </Button>
+          }
+          className="m-4 md:m-6"
+        />
+      )
+    }
+    return (
+      <Canvas
+        key="physical"
+        graph={physical}
+        view="physical"
+        phone={phone}
+        query={q}
+        legend={legends.physical}
+        onSelect={onSelect}
+      />
+    )
+  }
   if (loading) {
     return (
       <Empty
@@ -252,7 +331,9 @@ function DesktopPage({ children, ...props }: PageProps) {
         />
         <Chips filters={filters} setFilters={setFilters} />
         <div className="ms-auto flex items-center gap-3">
-          <ScanStatus map={map} scanning={scanning} onSelect={onSelect} />
+          {filters.view !== "physical" && (
+            <ScanStatus map={map} scanning={scanning} onSelect={onSelect} />
+          )}
           {onRescan && (
             <Button
               variant="outline"
@@ -340,7 +421,9 @@ function PhonePage({ children, ...props }: PageProps) {
         </div>
         <div className="flex [scrollbar-width:none] items-center gap-2 overflow-x-auto px-4 pb-2">
           <Chips filters={filters} setFilters={setFilters} />
-          <ScanStatus map={map} scanning={scanning} onSelect={onSelect} />
+          {filters.view !== "physical" && (
+            <ScanStatus map={map} scanning={scanning} onSelect={onSelect} />
+          )}
         </div>
       </header>
       <div className="relative min-h-0 flex-1">{children}</div>
@@ -373,6 +456,24 @@ function Chips({
     )
   }
   if (filters.view === "matrix") return null
+  if (filters.view === "physical") {
+    return (
+      <>
+        <Chip
+          pressed={filters.gear}
+          onChange={(gear) => setFilters({ gear: gear || null })}
+        >
+          Network gear only
+        </Chip>
+        <Link
+          href="/assets/discovery/network"
+          className="shrink-0 text-caption whitespace-nowrap text-brand hover:underline"
+        >
+          Set up scanning
+        </Link>
+      </>
+    )
+  }
   return (
     <Chip
       pressed={filters.problems}

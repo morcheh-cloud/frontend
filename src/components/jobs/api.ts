@@ -113,7 +113,7 @@ export function refreshAfterJob(qc: QueryClient, job: Job) {
     qc.invalidateQueries({ queryKey: ["ansible"] })
     return
   }
-  if (job.kind === "asset-discovery") {
+  if (job.kind === "asset-discovery" || job.kind === "network-tools-install") {
     qc.invalidateQueries({ queryKey: ["assets"] })
     return
   }

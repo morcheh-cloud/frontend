@@ -15,12 +15,13 @@ import {
 } from "@xyflow/react"
 import { TriangleAlert } from "lucide-react"
 import type { CSSProperties, ReactNode } from "react"
-
+import { deviceOf } from "@/app/(panel)/assets/components/discovery-meta"
 import { OsTile, StatusDot } from "@/app/(panel)/servers/components/meta"
 import { LogoMark } from "@/components/logo"
 import { cn } from "@/lib/utils"
 import {
   BOX,
+  type DeviceData,
   type HubData,
   type LinkData,
   type NetData,
@@ -141,6 +142,42 @@ export function NetworkNode({ data, selected }: NodeProps) {
           n.kind === "vpn" ? "text-brand" : "text-muted-foreground",
         )}
       />
+    </Shell>
+  )
+}
+
+export function DeviceNode({ data, selected }: NodeProps) {
+  const { item, device: d, flow } = data as DeviceData
+  const meta = deviceOf(d.type)
+  const Icon = meta.icon
+  const ips = Array.isArray(d.ips) ? (d.ips as string[]) : []
+  const changed = item.changes_unseen
+  return (
+    <Shell
+      flow={flow}
+      selected={selected}
+      title={item.title}
+      sub={ips[0] ?? (typeof d.mac === "string" ? d.mac : undefined)}
+      box={cn(
+        "size-22 rounded-2xl",
+        meta.network ? "bg-brand-soft" : undefined,
+      )}
+      warn={item.state === "new"}
+    >
+      <Icon
+        strokeWidth={1.5}
+        className={cn(
+          "size-8",
+          meta.network ? "text-brand-strong" : "text-muted-foreground",
+        )}
+      />
+      {changed && (
+        <span
+          role="img"
+          aria-label="Changed"
+          className="absolute end-2 top-2 size-2.5 rounded-full bg-warning"
+        />
+      )}
     </Shell>
   )
 }

@@ -174,6 +174,32 @@ export const networkMap: GuideSection[] = [
     ),
   },
   {
+    id: "physical",
+    title: "Physical view",
+    body: (
+      <>
+        <P>
+          Every device network discovery found (switches, routers, access
+          points, printers, cameras, your servers…) and how they're wired: a
+          solid line is a cable with its ports (from LLDP/CDP, a switch's MAC
+          table or a controller), a dashed blue one is Wi-Fi, and a dotted one
+          means the device is on the gateway's network but its switch port isn't
+          known yet. An orange dot marks a device that changed; a dashed border,
+          one nobody has reviewed. Click a device for its details and actions.
+        </P>
+        <P>
+          <UI>Network gear only</UI> hides the end devices and leaves the
+          infrastructure. The devices come from{" "}
+          <UI>Assets › Discovery › Network</UI>: with no range scanned there,
+          only what servers' neighbour tables know shows.
+        </P>
+        <See guide="assets" section="network-discovery">
+          Network discovery
+        </See>
+      </>
+    ),
+  },
+  {
     id: "using",
     title: "Moving around",
     body: (

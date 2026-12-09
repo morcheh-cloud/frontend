@@ -1,4 +1,5 @@
 import {
+  C,
   Example,
   type GuideSection,
   List,
@@ -332,12 +333,359 @@ export const assets: GuideSection[] = [
         <P>
           It runs on a schedule (every day by default, <UI>Settings</UI>) and
           with <UI>Look now</UI> (Engineer). A database open to the internet is
-          marked so.
+          marked so. The list shows <UI>To review</UI>, <UI>Changed</UI>,{" "}
+          <UI>Ignored</UI> and <UI>Done</UI>; search, filter by kind or source,
+          and click a finding for its details: what was read, the other sources
+          that see it, and every change.
+        </P>
+        <P>
+          To handle many at once, tick findings (a group's box ticks the whole
+          group; on phones, the tick button in the app bar starts selecting),
+          then <UI>List</UI>, <UI>Ignore</UI>, <UI>Bring back</UI>,{" "}
+          <UI>Seen</UI> or <UI>Make a rule</UI> from the bar at the bottom.
         </P>
         <Warn>
           Reading open ports names every process only when Morche's login can
           use sudo without a password; otherwise some databases may be missed.
         </Warn>
+      </>
+    ),
+  },
+  {
+    id: "discovery-merge",
+    title: "The same machine seen twice",
+    body: (
+      <>
+        <P>
+          A VM on vSphere or Proxmox that is also rented from a cloud provider
+          would show up twice. Discovery folds them into one finding when they
+          share a public address, or a private address and the same name
+          (private ranges repeat across networks, so the address alone isn't
+          enough). The finding is tagged <UI>2 sources</UI> and its details list{" "}
+          <UI>Also seen as</UI>: you decide once, for both.
+        </P>
+        <Tip>
+          An earlier decision wins: if one of the two was already ignored or
+          listed, the merged finding keeps that.
+        </Tip>
+      </>
+    ),
+  },
+  {
+    id: "discovery-changes",
+    title: "What changed since it was found",
+    body: (
+      <>
+        <P>
+          Each look compares what it reads with what it saw before and keeps the
+          differences (the last 20): a VM's addresses, host, CPUs, memory, disk
+          or operating system; a cloud server's plan or region; a database's
+          exposure, service or container; a domain's DNS server. A finding that
+          disappears and comes back is a change too. Power state isn't: machines
+          start and stop all day.
+        </P>
+        <P>
+          Changed findings carry a <UI>Changed</UI> tag and gather under the{" "}
+          <UI>Changed</UI> tab, whatever their state, until someone presses{" "}
+          <UI>Mark as seen</UI> (Operator). When the finding was listed as an
+          asset, the change is also written to that asset's history.
+        </P>
+        <Example title="A database starts listening everywhere">
+          A database that was open only to its own machine starts listening on
+          every address: the finding shows <C>Exposure: local → public</C>, even
+          if you had ignored it.
+        </Example>
+      </>
+    ),
+  },
+  {
+    id: "discovery-rules",
+    title: "Discovery rules",
+    body: (
+      <>
+        <P>
+          Rules give the same answer for you every time. On{" "}
+          <UI>Discovery › Rules</UI>, each rule says what it matches (kinds, the
+          source that found it, the servers, how a database is reachable, a name
+          pattern with <C>*</C> and <C>?</C>) and what to do: ignore it, or list
+          it as an asset (with an owner and environment, or as the owner rules
+          say). The first enabled rule that matches a new finding handles it,
+          after every look.
+        </P>
+        <Steps>
+          <li>
+            On a finding, open <UI>⋯</UI> and pick <UI>Ignore ones like it…</UI>{" "}
+            (or tick several of one kind and press <UI>Make a rule</UI>): the
+            rule starts filled in.
+          </li>
+          <li>Narrow or widen it; each card says how many it takes now.</li>
+          <li>
+            Save. Leave <UI>Also handle the N waiting now</UI> ticked to apply
+            it to what's already waiting.
+          </li>
+        </Steps>
+        <Recommended
+          rows={[
+            {
+              setting: "Local databases on staging",
+              value: "Ignore · Databases · This machine only · staging*",
+              why: "Nobody reaches them from outside, and they come and go.",
+            },
+            {
+              setting: "Every domain",
+              value: "List it · Domains · DNS zones · owner: web team",
+              why: "Domains expire and cost money: they belong in the inventory.",
+            },
+            {
+              setting: "Order",
+              value: "Narrow rules above broad ones",
+              why: "The first match wins.",
+            },
+          ]}
+        />
+        <P>
+          A handled finding says which rule took it; a rule's card counts how
+          many it has handled. Machines on a VM platform can't be listed by a
+          rule (they're in the inventory already), only ignored. Rules need
+          Engineer.
+        </P>
+      </>
+    ),
+  },
+  {
+    id: "network-discovery",
+    title: "Network discovery: every device on the network",
+    body: (
+      <>
+        <P>
+          The <UI>The network</UI> source finds the devices of your own
+          networks: switches, routers, access points, firewalls, printers,
+          cameras, IP phones, UPSes, NAS boxes, computers and phones. Set it up
+          on <UI>Discovery › Network</UI>. It reads, from the gentlest to the
+          deepest:
+        </P>
+        <Table
+          head={["Source", "What it gives"]}
+          rows={[
+            [
+              "Neighbour tables and DHCP leases",
+              "Every online server's ARP table and its dnsmasq/ISC/Kea leases: addresses, MACs and host names, without sending a packet. Always on; only private addresses count (a cloud server's neighbours are its provider's).",
+            ],
+            [
+              "A range you scan",
+              "nmap, run on a server inside the network: which hosts are up (with root, by ARP, which also gives MACs), then their open ports, web page title and certificate, and mDNS/UPnP announcements (names and models).",
+            ],
+            [
+              "SNMP",
+              "Model, serial number, firmware, location, LLDP/CDP neighbours, the switches' MAC tables (which port each device is on) and the routers' ARP tables (devices on other subnets).",
+            ],
+            [
+              "MikroTik and UniFi",
+              "Read over their API: DHCP leases, ARP and MAC tables, Wi-Fi clients and neighbours (MikroTik); devices, uplinks and every client with its switch port or access point (UniFi).",
+            ],
+          ]}
+        />
+        <P>
+          Devices are kept by MAC address, so one seen by several sources is one
+          finding, and each one is named and typed: the type comes from SNMP,
+          open ports, announcements, the maker of its MAC or the gateway it is,
+          and its details say why. Morche's own servers among them are marked
+          done at once; the rest wait in <UI>To review</UI>, grouped by type,
+          where rules, changes and <UI>Just list it</UI> (as a hardware asset
+          with maker, model, serial and port) work as for every finding.{" "}
+          <UI>Watch it with a monitor</UI> in a device's menu starts a ping
+          monitor for it.
+        </P>
+        <See guide="network-map" section="physical">
+          The physical map
+        </See>
+      </>
+    ),
+  },
+  {
+    id: "network-ranges",
+    title: "Scanning a range",
+    body: (
+      <>
+        <Steps>
+          <li>
+            On <UI>Discovery › Network</UI>, press <UI>Add a range</UI> and pick
+            the server that scans: one inside the network, or one that routes to
+            it (Engineer on it).
+          </li>
+          <li>
+            Its tools and access show at once. Missing nmap or net-snmp?{" "}
+            <UI>Install them</UI> (root or sudo needed; a background job). Its
+            own networks are offered as ranges: click one.
+          </li>
+          <li>
+            Choose the pace and what to read (open ports, announcements, SNMP),
+            then save. <UI>Scan now</UI> reads only this source.
+          </li>
+        </Steps>
+        <Recommended
+          rows={[
+            {
+              setting: "Pace",
+              value: "Gentle",
+              why: "At most 40 packets a second: intrusion detection and busy links won't notice. Normal is for a quick first look.",
+            },
+            {
+              setting: "Range size",
+              value: "/24 per office or VLAN",
+              why: "A /16 is allowed but takes long at Gentle; split it into the subnets in use.",
+            },
+            {
+              setting: "Scanner",
+              value: "A server with sudo",
+              why: "Without root nmap can't read MACs off its own subnet nor hear announcements.",
+            },
+            {
+              setting: "How often",
+              value: "Every day (Sources › The network)",
+              why: "Devices change slowly; Look now when you need it sooner.",
+            },
+          ]}
+        />
+        <Warn>
+          Scanning sends traffic to every address in the range. Tell your
+          network team first, scan only networks you own, and expect an IDS or a
+          strict firewall to flag a Normal scan.
+        </Warn>
+      </>
+    ),
+  },
+  {
+    id: "network-snmp",
+    title: "SNMP logins",
+    body: (
+      <>
+        <P>
+          Add a read-only community (v2c) or v3 user under <UI>SNMP logins</UI>.
+          Logins are tried in order on every host that is up until one answers;
+          each shows how many answered last time. v3 passwords are at least 8
+          characters, and encryption needs authentication too.
+        </P>
+        <P>
+          Secrets are sealed in Morche and handed to the scanning server on
+          stdin, so they never appear on a command line or in the audit log;
+          blank keeps a saved one. Needs Owner.
+        </P>
+        <Tip>
+          Many switches and printers answer <C>public</C> out of the box. Add it
+          last, after your real communities, and change it on the devices that
+          answer it.
+        </Tip>
+      </>
+    ),
+  },
+  {
+    id: "network-controllers",
+    title: "MikroTik and UniFi",
+    body: (
+      <>
+        <Table
+          head={["Kind", "Set it up"]}
+          rows={[
+            [
+              "MikroTik",
+              "RouterOS 7: turn on the www-ssl (or www) service and make a user in the read group. Address like https://192.168.88.1.",
+            ],
+            [
+              "UniFi",
+              "A local read-only admin on the UniFi Network app. UniFi OS consoles (UDM, Cloud Key Gen2+) and the classic controller (port 8443) both work; Site is empty for default.",
+            ],
+          ]}
+        />
+        <P>
+          <UI>Reach it from</UI> a server in the same network when Morche can't
+          get there itself; from Morche, a private address needs a system
+          admin's <UI>Allow a private address</UI>. Routers mostly have
+          self-signed certificates, so <UI>Check its certificate</UI> is off by
+          default. <UI>Test</UI> tries the login without saving.
+        </P>
+      </>
+    ),
+  },
+  {
+    id: "network-troubleshooting",
+    title: "When network discovery finds too little",
+    body: (
+      <Table
+        head={["What you see", "Why, and what to do"]}
+        rows={[
+          [
+            "Only the gateway and a few hosts",
+            "No range is scanned: add one. Neighbour tables only know who talked to the server lately.",
+          ],
+          [
+            "Hosts without MAC or maker",
+            "The scanner has no root or sudo, or the range is routed (not its own subnet). Use a scanner inside that subnet, or add the router over SNMP/API: its ARP table has the MACs.",
+          ],
+          [
+            "No switch ports on the map",
+            "Ports come from the switches' MAC tables over SNMP (or a controller). Add an SNMP login the switches accept, and make sure SNMP is allowed from the scanner.",
+          ],
+          [
+            "“nmap isn't installed”",
+            "Install the tools from the range's dialog, or with the server's package manager (nmap, snmp/net-snmp-utils).",
+          ],
+          [
+            "Docker containers listed",
+            "A range covers a Docker network (172.17–31.x). Scan only your LAN, or add a rule: Ignore · Network devices · Servers named like *-1.",
+          ],
+        ]}
+      />
+    ),
+  },
+  {
+    id: "discovery-sources",
+    title: "Sources and how often they're read",
+    body: (
+      <>
+        <P>
+          The four tiles under the summary are the sources: <UI>Open ports</UI>,{" "}
+          <UI>VM platforms</UI>, <UI>Cloud accounts</UI> and <UI>DNS zones</UI>,
+          each with when it was last read, what it found and any problem (a
+          server that refused SSH, an account whose key expired). Click one, or{" "}
+          <UI>Sources</UI>, to:
+        </P>
+        <List>
+          <li>turn a source off (it isn't read on the schedule any more);</li>
+          <li>
+            read it more or less often than the rest: every hour for cloud
+            accounts, every week for DNS zones;
+          </li>
+          <li>
+            <UI>Read now</UI> just that source.
+          </li>
+        </List>
+        <P>
+          A source left on <UI>As the workspace</UI> follows the interval in{" "}
+          <UI>Settings</UI>; with <UI>Look on a schedule</UI> off there, no
+          source runs by itself. Only findings of a source that answered are
+          marked <UI>Not seen lately</UI>: a source that failed keeps what it
+          had. Changing sources needs Owner.
+        </P>
+        <Recommended
+          rows={[
+            {
+              setting: "Open ports",
+              value: "Every 6 hours",
+              why: "A new database shows up the same day.",
+            },
+            {
+              setting: "VM platforms, cloud accounts",
+              value: "Every day",
+              why: "Machines change less often; each read calls their API.",
+            },
+            {
+              setting: "DNS zones",
+              value: "Every week",
+              why: "New zones are rare.",
+            },
+          ]}
+        />
       </>
     ),
   },

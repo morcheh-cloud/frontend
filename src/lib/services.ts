@@ -1167,11 +1167,19 @@ export interface AssetDetail {
 }
 
 export interface AssetDiscovery {
+  /** Keys of the same thing seen by other sources, merged into this one */
+  also_keys: string[];
   /**
    * The asset it was tracked as
    * @format uuid
    */
   asset_id?: string;
+  /** @format date-time */
+  changed_at?: string;
+  /** What discovery saw change, newest first */
+  changes: AssetDiscoveryChange[];
+  /** Changed since someone last marked its changes as seen */
+  changes_unseen: boolean;
   /** What's needed to add it: engine, port, addresses… */
   data: Record<string, any>;
   detail: string;
@@ -1179,19 +1187,156 @@ export interface AssetDiscovery {
   first_seen: string;
   /** Not seen the last time its source was read */
   gone: boolean;
+  /** @format date-time */
+  handled_at?: string;
+  /** Who set the state: a person's name, rule, or Morche */
+  handled_by?: string;
   /** @format uuid */
   id: string;
   /** Stable id of what was found, e.g. db:<server>:<port> */
   key: string;
-  kind: "database" | "virtual_machine" | "cloud_server" | "domain";
+  kind:
+    | "database"
+    | "virtual_machine"
+    | "cloud_server"
+    | "domain"
+    | "network_device";
   /** @format date-time */
   last_seen: string;
+  /**
+   * The discovery rule that handled it
+   * @format uuid
+   */
+  rule_id?: string;
+  rule_name?: string;
+  /** The other sources' view of a merged finding */
+  seen_in: AssetDiscoverySeen[];
   /** @format uuid */
   server_id?: string;
   server_name?: string;
-  source: "ports" | "proxmox" | "cloud" | "dns";
+  source: "ports" | "proxmox" | "cloud" | "dns" | "network";
+  /** Every source that sees it (more than one when merged) */
+  sources: string[];
   state: "new" | "accepted" | "ignored";
   title: string;
+}
+
+export interface AssetDiscoveryChange {
+  /** @format date-time */
+  at: string;
+  field: string;
+  from: string;
+  to: string;
+}
+
+export interface AssetDiscoveryRule {
+  /** ignore, or list it as an asset (never for machines on a platform: they're in the inventory already) */
+  action: "ignore" | "list";
+  /**
+   * Network devices of these types only (router, switch, printer…); empty = any
+   * @maxItems 14
+   */
+  device_types: string[];
+  enabled: boolean;
+  environment?: "" | "production" | "staging" | "development" | "test";
+  /** Databases reachable this way only */
+  exposure: "" | "local" | "private" | "public";
+  group_name?: string;
+  /**
+   * Findings this rule has handled so far
+   * @format int64
+   */
+  handled: number;
+  /**
+   * Keep it to update a rule; empty = a new one
+   * @format uuid
+   */
+  id?: string;
+  /**
+   * Empty = any kind
+   * @maxItems 5
+   */
+  kinds: string[];
+  /** @maxLength 100 */
+  name: string;
+  owner_group_id?: string;
+  owner_name?: string;
+  /** Listed assets get this owner; empty = the owner rules decide */
+  owner_user_id?: string;
+  /**
+   * Matches the title; * and ? work, plain text = contains
+   * @maxLength 200
+   */
+  pattern: string;
+  /**
+   * Databases on these servers only; empty = any
+   * @maxItems 200
+   */
+  server_ids: string[];
+  /**
+   * Empty = any source
+   * @maxItems 5
+   */
+  sources: string[];
+}
+
+export interface AssetDiscoveryRuleList {
+  /**
+   * A URL to the JSON Schema for this object.
+   * @format uri
+   */
+  $schema?: string;
+  items: AssetDiscoveryRule[];
+}
+
+export interface AssetDiscoverySeen {
+  detail: string;
+  key: string;
+  source: string;
+  title: string;
+}
+
+export interface AssetDiscoverySource {
+  enabled: boolean;
+  /** @format date-time */
+  finished_at?: string;
+  /** @format int64 */
+  found: number;
+  /**
+   * How often it's read; 0 = the workspace's interval
+   * @format int64
+   * @min 0
+   * @max 720
+   */
+  hours: number;
+  /**
+   * When it's read next on its own; empty = not on a schedule
+   * @format date-time
+   */
+  next_at?: string;
+  /** The last read answered for every target */
+  ok: boolean;
+  problems: string[];
+  source: "ports" | "proxmox" | "cloud" | "dns" | "network";
+  /** @format date-time */
+  started_at?: string;
+  /**
+   * What it has to read: online servers, connections, accounts or DNS servers
+   * @format int64
+   */
+  targets: number;
+}
+
+export interface AssetDiscoverySources {
+  /**
+   * A URL to the JSON Schema for this object.
+   * @format uri
+   */
+  $schema?: string;
+  auto_discover: boolean;
+  /** @format int64 */
+  discover_hours: number;
+  items: AssetDiscoverySource[];
 }
 
 export interface AssetEvent {
@@ -14393,6 +14538,64 @@ export interface NetworkBody {
   revision: string;
 }
 
+export interface NetworkController {
+  /**
+   * A URL to the JSON Schema for this object.
+   * @format uri
+   */
+  $schema?: string;
+  /** From Morche only: allow a private address. System admins only */
+  allow_internal: boolean;
+  enabled: boolean;
+  has_password: boolean;
+  /** @format uuid */
+  id?: string;
+  kind: "mikrotik" | "unifi";
+  last_ok: boolean;
+  last_problem?: string;
+  /** @format date-time */
+  last_run_at?: string;
+  last_summary?: string;
+  /**
+   * @minLength 1
+   * @maxLength 100
+   */
+  name: string;
+  /**
+   * blank = keep
+   * @maxLength 300
+   */
+  password?: string;
+  /**
+   * UniFi site; empty = default
+   * @maxLength 100
+   */
+  site?: string;
+  /**
+   * https://router or https://unifi:8443
+   * @maxLength 300
+   */
+  url: string;
+  /** @maxLength 100 */
+  username: string;
+  /** Check its certificate (off for a self-signed one) */
+  verify_tls: boolean;
+  /** Reach it through this server's SSH connection; empty = from Morche */
+  via_server_id?: string;
+  via_server_name?: string;
+}
+
+export interface NetworkDiscoverySetup {
+  /**
+   * A URL to the JSON Schema for this object.
+   * @format uri
+   */
+  $schema?: string;
+  controllers: NetworkController[];
+  credentials: SNMPCredential[];
+  scans: NetworkScan[];
+}
+
 export interface NetworkMap {
   /**
    * A URL to the JSON Schema for this object.
@@ -14451,6 +14654,65 @@ export interface NetworkPreviewFile {
   after: string;
   before: string;
   path: string;
+}
+
+export interface NetworkScan {
+  /**
+   * A URL to the JSON Schema for this object.
+   * @format uri
+   */
+  $schema?: string;
+  /** Listen for mDNS/UPnP announcements (needs root or sudo) */
+  broadcast: boolean;
+  /**
+   * IPv4 ranges (/16 or smaller) or single addresses
+   * @maxItems 16
+   * @minItems 1
+   */
+  cidrs: string[];
+  enabled: boolean;
+  /** Read the open ports of each host to tell what it is */
+  fingerprint: boolean;
+  /** @format uuid */
+  id?: string;
+  /** gentle = slow and quiet (≤40 packets/s), normal = nmap's usual pace */
+  intensity: "gentle" | "normal";
+  /**
+   * Hosts that were up
+   * @format int64
+   */
+  last_found: number;
+  last_ok: boolean;
+  last_problem?: string;
+  /** @format date-time */
+  last_run_at?: string;
+  /** @maxLength 100 */
+  name: string;
+  /**
+   * The server that scans: it has to sit in (or route to) the ranges
+   * @format uuid
+   */
+  server_id: string;
+  server_name?: string;
+  server_status?: string;
+  /** Ask hosts over SNMP with the workspace's SNMP logins */
+  snmp: boolean;
+}
+
+export interface NetworkScanner {
+  /**
+   * A URL to the JSON Schema for this object.
+   * @format uri
+   */
+  $schema?: string;
+  /** user = no root: sweeps work, but without MACs off the local subnet, and no mDNS/UPnP */
+  access: "root" | "sudo" | "user";
+  gateways: string[];
+  nmap: boolean;
+  package_manager: string;
+  snmp: boolean;
+  /** The IPv4 networks it's on: ranges to suggest */
+  subnets: string[];
 }
 
 export interface NetworkServer {
@@ -19804,6 +20066,19 @@ export interface Rule {
   who: string[];
 }
 
+export interface RunAssetDiscoveryRequest {
+  /**
+   * A URL to the JSON Schema for this object.
+   * @format uri
+   */
+  $schema?: string;
+  /**
+   * Only these sources, even when turned off; empty = every source that's on
+   * @maxItems 5
+   */
+  sources?: string[];
+}
+
 export interface RunDatabaseSyncRequest {
   /**
    * A URL to the JSON Schema for this object.
@@ -19928,6 +20203,61 @@ export interface RunTask {
   results: Record<string, TaskResult>;
   /** @format date-time */
   started_at: string;
+}
+
+export interface SNMPCredential {
+  /**
+   * A URL to the JSON Schema for this object.
+   * @format uri
+   */
+  $schema?: string;
+  /**
+   * blank = keep
+   * @maxLength 200
+   */
+  auth_pass?: string;
+  auth_proto?:
+    | ""
+    | "MD5"
+    | "SHA"
+    | "SHA-224"
+    | "SHA-256"
+    | "SHA-384"
+    | "SHA-512";
+  /**
+   * v2c; blank = keep the saved one
+   * @maxLength 200
+   */
+  community?: string;
+  has_auth_pass: boolean;
+  has_community: boolean;
+  has_priv_pass: boolean;
+  /** @format uuid */
+  id?: string;
+  /**
+   * Hosts that answered it the last time
+   * @format int64
+   */
+  last_answered: number;
+  /** @format date-time */
+  last_used_at?: string;
+  /**
+   * @minLength 1
+   * @maxLength 100
+   */
+  name: string;
+  /**
+   * blank = keep
+   * @maxLength 200
+   */
+  priv_pass?: string;
+  priv_proto?: "" | "DES" | "AES" | "AES-192" | "AES-256";
+  /**
+   * v3
+   * @maxLength 100
+   */
+  username?: string;
+  version: "v2c" | "v3";
 }
 
 export interface SampleDisk {
@@ -21030,6 +21360,19 @@ export interface SecuritySettingsBody {
   sign_in_channels: string[];
 }
 
+export interface SeenAssetDiscoveryChangesRequest {
+  /**
+   * A URL to the JSON Schema for this object.
+   * @format uri
+   */
+  $schema?: string;
+  /**
+   * @maxItems 1000
+   * @minItems 1
+   */
+  ids: string[];
+}
+
 export interface Server {
   /**
    * A URL to the JSON Schema for this object.
@@ -21877,6 +22220,40 @@ export interface SetAlertRuleEnabledRequest {
    */
   $schema?: string;
   enabled: boolean;
+}
+
+export interface SetAssetDiscoveryRulesRequest {
+  /**
+   * A URL to the JSON Schema for this object.
+   * @format uri
+   */
+  $schema?: string;
+  apply_now?: boolean;
+  /** @maxItems 100 */
+  items: AssetDiscoveryRule[];
+}
+
+export interface SetAssetDiscoveryRulesResponse {
+  /**
+   * A URL to the JSON Schema for this object.
+   * @format uri
+   */
+  $schema?: string;
+  /** @format int64 */
+  ignored: number;
+  items: AssetDiscoveryRule[];
+  /** @format int64 */
+  listed: number;
+}
+
+export interface SetAssetDiscoverySourcesRequest {
+  /**
+   * A URL to the JSON Schema for this object.
+   * @format uri
+   */
+  $schema?: string;
+  /** @maxItems 5 */
+  items: AssetDiscoverySource[];
 }
 
 export interface SetAssetDiscoveryStateRequest {
@@ -23970,6 +24347,68 @@ export interface TerminalSession {
   title: string;
 }
 
+export interface TestNetworkControllerRequest {
+  /**
+   * A URL to the JSON Schema for this object.
+   * @format uri
+   */
+  $schema?: string;
+  /** From Morche only: allow a private address. System admins only */
+  allow_internal: boolean;
+  enabled: boolean;
+  has_password: boolean;
+  /** @format uuid */
+  id?: string;
+  kind: "mikrotik" | "unifi";
+  last_ok: boolean;
+  last_problem?: string;
+  /** @format date-time */
+  last_run_at?: string;
+  last_summary?: string;
+  /**
+   * @minLength 1
+   * @maxLength 100
+   */
+  name: string;
+  /**
+   * blank = keep
+   * @maxLength 300
+   */
+  password?: string;
+  /** A saved controller whose password to use when password is blank */
+  saved_id?: string;
+  /**
+   * UniFi site; empty = default
+   * @maxLength 100
+   */
+  site?: string;
+  /**
+   * https://router or https://unifi:8443
+   * @maxLength 300
+   */
+  url: string;
+  /** @maxLength 100 */
+  username: string;
+  /** Check its certificate (off for a self-signed one) */
+  verify_tls: boolean;
+  /** Reach it through this server's SSH connection; empty = from Morche */
+  via_server_id?: string;
+  via_server_name?: string;
+}
+
+export interface TestNetworkControllerResponse {
+  /**
+   * A URL to the JSON Schema for this object.
+   * @format uri
+   */
+  $schema?: string;
+  /** @format int64 */
+  devices: number;
+  ok: boolean;
+  problem?: string;
+  summary?: string;
+}
+
 export interface TestProxyHostRequest {
   /**
    * A URL to the JSON Schema for this object.
@@ -24020,7 +24459,23 @@ export interface TrackAssetDiscoveryRequest {
    */
   $schema?: string;
   /** @format uuid */
-  id: string;
+  id?: string;
+  /** @maxItems 500 */
+  ids?: string[];
+}
+
+export interface TrackAssetDiscoveryResponse {
+  /**
+   * A URL to the JSON Schema for this object.
+   * @format uri
+   */
+  $schema?: string;
+  items: Asset[];
+  /**
+   * Findings that were already listed, or are machines on a platform
+   * @format int64
+   */
+  skipped: number;
 }
 
 export interface TransferFilesBody {
@@ -27083,6 +27538,72 @@ export class Api<
       }),
 
     /**
+     * @description MikroTik (RouterOS 7 REST API: Web or WebSSL service on, a read-only user is enough) or UniFi Network (a local read-only admin).
+     *
+     * @tags Assets
+     * @name CreateNetworkController
+     * @summary Add a router or controller to read
+     * @request POST:/workspaces/{id}/network-controllers
+     */
+    createNetworkController: (
+      id: string,
+      data: NetworkController,
+      params: RequestParams = {},
+    ) =>
+      this.request<NetworkDiscoverySetup, ErrorModel>({
+        path: `/workspaces/${id}/network-controllers`,
+        method: "POST",
+        body: data,
+        type: ContentType.Json,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * @description Also needs Engineer on the server that scans. It runs with the discovery's network source.
+     *
+     * @tags Assets
+     * @name CreateNetworkScan
+     * @summary Add a range to scan
+     * @request POST:/workspaces/{id}/network-scans
+     */
+    createNetworkScan: (
+      id: string,
+      data: NetworkScan,
+      params: RequestParams = {},
+    ) =>
+      this.request<NetworkDiscoverySetup, ErrorModel>({
+        path: `/workspaces/${id}/network-scans`,
+        method: "POST",
+        body: data,
+        type: ContentType.Json,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * @description Logins are tried in order on every host until one answers.
+     *
+     * @tags Assets
+     * @name CreateSnmpCredential
+     * @summary Add an SNMP login
+     * @request POST:/workspaces/{id}/snmp-credentials
+     */
+    createSnmpCredential: (
+      id: string,
+      data: SNMPCredential,
+      params: RequestParams = {},
+    ) =>
+      this.request<NetworkDiscoverySetup, ErrorModel>({
+        path: `/workspaces/${id}/snmp-credentials`,
+        method: "POST",
+        body: data,
+        type: ContentType.Json,
+        format: "json",
+        ...params,
+      }),
+
+    /**
      * @description Only assets entered by hand, or linked ones whose source is gone; the rest go when removed from their section.
      *
      * @tags Assets
@@ -27135,6 +27656,62 @@ export class Api<
      * No description
      *
      * @tags Assets
+     * @name DeleteNetworkController
+     * @summary Stop reading a router or controller
+     * @request DELETE:/workspaces/{id}/network-controllers/{controller}
+     */
+    deleteNetworkController: (
+      id: string,
+      controller: string,
+      params: RequestParams = {},
+    ) =>
+      this.request<NetworkDiscoverySetup, ErrorModel>({
+        path: `/workspaces/${id}/network-controllers/${controller}`,
+        method: "DELETE",
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Assets
+     * @name DeleteNetworkScan
+     * @summary Stop scanning a range
+     * @request DELETE:/workspaces/{id}/network-scans/{scan}
+     */
+    deleteNetworkScan: (id: string, scan: string, params: RequestParams = {}) =>
+      this.request<NetworkDiscoverySetup, ErrorModel>({
+        path: `/workspaces/${id}/network-scans/${scan}`,
+        method: "DELETE",
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Assets
+     * @name DeleteSnmpCredential
+     * @summary Remove an SNMP login
+     * @request DELETE:/workspaces/{id}/snmp-credentials/{cred}
+     */
+    deleteSnmpCredential: (
+      id: string,
+      cred: string,
+      params: RequestParams = {},
+    ) =>
+      this.request<NetworkDiscoverySetup, ErrorModel>({
+        path: `/workspaces/${id}/snmp-credentials/${cred}`,
+        method: "DELETE",
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Assets
      * @name GetAsset
      * @summary Read an asset with its relations and history
      * @request GET:/assets/{id}
@@ -27142,6 +27719,38 @@ export class Api<
     getAsset: (id: string, params: RequestParams = {}) =>
       this.request<AssetDetail, ErrorModel>({
         path: `/assets/${id}`,
+        method: "GET",
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * @description A new finding is handled by the first enabled rule that matches it: ignored, or listed as an asset.
+     *
+     * @tags Assets
+     * @name GetAssetDiscoveryRules
+     * @summary List the discovery rules
+     * @request GET:/workspaces/{id}/asset-discovery-rules
+     */
+    getAssetDiscoveryRules: (id: string, params: RequestParams = {}) =>
+      this.request<AssetDiscoveryRuleList, ErrorModel>({
+        path: `/workspaces/${id}/asset-discovery-rules`,
+        method: "GET",
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * @description Each source with whether it's read on a schedule, how often, and how its last read went.
+     *
+     * @tags Assets
+     * @name GetAssetDiscoverySources
+     * @summary List discovery's sources
+     * @request GET:/workspaces/{id}/asset-discovery-sources
+     */
+    getAssetDiscoverySources: (id: string, params: RequestParams = {}) =>
+      this.request<AssetDiscoverySources, ErrorModel>({
+        path: `/workspaces/${id}/asset-discovery-sources`,
         method: "GET",
         format: "json",
         ...params,
@@ -27196,6 +27805,38 @@ export class Api<
       }),
 
     /**
+     * @description The ranges scanned, the SNMP logins (never their secrets) and the controllers read.
+     *
+     * @tags Assets
+     * @name GetNetworkDiscovery
+     * @summary Read the network discovery setup
+     * @request GET:/workspaces/{id}/network-discovery
+     */
+    getNetworkDiscovery: (id: string, params: RequestParams = {}) =>
+      this.request<NetworkDiscoverySetup, ErrorModel>({
+        path: `/workspaces/${id}/network-discovery`,
+        method: "GET",
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * @description Whether nmap and net-snmp are installed, its access (root, sudo or its own user), and the networks it's on.
+     *
+     * @tags Assets
+     * @name GetNetworkScanner
+     * @summary What a server can do as a network scanner
+     * @request GET:/servers/{id}/network-scanner
+     */
+    getNetworkScanner: (id: string, params: RequestParams = {}) =>
+      this.request<NetworkScanner, ErrorModel>({
+        path: `/servers/${id}/network-scanner`,
+        method: "GET",
+        format: "json",
+        ...params,
+      }),
+
+    /**
      * @description Each item is added like create-asset; rows that fail are listed and the rest are kept.
      *
      * @tags Assets
@@ -27213,6 +27854,22 @@ export class Api<
         method: "POST",
         body: data,
         type: ContentType.Json,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * @description With the server's package manager; needs root or sudo. Runs as a background job (kind `network-tools-install`).
+     *
+     * @tags Assets
+     * @name InstallNetworkTools
+     * @summary Install nmap and net-snmp
+     * @request POST:/servers/{id}/network-scanner/install
+     */
+    installNetworkTools: (id: string, params: RequestParams = {}) =>
+      this.request<Job, ErrorModel>({
+        path: `/servers/${id}/network-scanner/install`,
+        method: "POST",
         format: "json",
         ...params,
       }),
@@ -27337,17 +27994,88 @@ export class Api<
       }),
 
     /**
-     * @description Reads each online server's open ports and the workspace's Proxmox clusters, cloud accounts and DNS servers. Runs as a background job (kind `asset-discovery`).
+     * @description Reads the sources that are on (or only the ones named): each online server's open ports, the workspace's Proxmox/vSphere connections, cloud accounts and DNS servers. Runs as a background job (kind `asset-discovery`).
      *
      * @tags Assets
      * @name RunAssetDiscovery
      * @summary Look for unlisted assets now
      * @request POST:/workspaces/{id}/asset-discovery
      */
-    runAssetDiscovery: (id: string, params: RequestParams = {}) =>
+    runAssetDiscovery: (
+      id: string,
+      data: RunAssetDiscoveryRequest,
+      params: RequestParams = {},
+    ) =>
       this.request<Job, ErrorModel>({
         path: `/workspaces/${id}/asset-discovery`,
         method: "POST",
+        body: data,
+        type: ContentType.Json,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Assets
+     * @name SeenAssetDiscoveryChanges
+     * @summary Mark findings' changes as seen
+     * @request POST:/workspaces/{id}/asset-discoveries/seen
+     */
+    seenAssetDiscoveryChanges: (
+      id: string,
+      data: SeenAssetDiscoveryChangesRequest,
+      params: RequestParams = {},
+    ) =>
+      this.request<void, ErrorModel>({
+        path: `/workspaces/${id}/asset-discoveries/seen`,
+        method: "POST",
+        body: data,
+        type: ContentType.Json,
+        ...params,
+      }),
+
+    /**
+     * @description In order: the first match wins. A rule keeps its id (and the findings it handled) when sent back with it. `apply_now` also hands the findings waiting for review to the rules.
+     *
+     * @tags Assets
+     * @name SetAssetDiscoveryRules
+     * @summary Replace the discovery rules
+     * @request PUT:/workspaces/{id}/asset-discovery-rules
+     */
+    setAssetDiscoveryRules: (
+      id: string,
+      data: SetAssetDiscoveryRulesRequest,
+      params: RequestParams = {},
+    ) =>
+      this.request<SetAssetDiscoveryRulesResponse, ErrorModel>({
+        path: `/workspaces/${id}/asset-discovery-rules`,
+        method: "PUT",
+        body: data,
+        type: ContentType.Json,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * @description Turns sources on or off and sets how often each is read. A source left out keeps its settings.
+     *
+     * @tags Assets
+     * @name SetAssetDiscoverySources
+     * @summary Save discovery's sources
+     * @request PUT:/workspaces/{id}/asset-discovery-sources
+     */
+    setAssetDiscoverySources: (
+      id: string,
+      data: SetAssetDiscoverySourcesRequest,
+      params: RequestParams = {},
+    ) =>
+      this.request<AssetDiscoverySources, ErrorModel>({
+        path: `/workspaces/${id}/asset-discovery-sources`,
+        method: "PUT",
+        body: data,
+        type: ContentType.Json,
         format: "json",
         ...params,
       }),
@@ -27418,11 +28146,33 @@ export class Api<
       }),
 
     /**
-     * @description Adds an asset entered by hand from what was found (an unmanaged database, a machine, a domain). To manage it in Morche instead, add it in its own section: the finding is accepted by itself on the next look.
+     * @description Give `id` to use a saved controller's password when the form leaves it blank.
+     *
+     * @tags Assets
+     * @name TestNetworkController
+     * @summary Try a router or controller without saving
+     * @request POST:/workspaces/{id}/network-controllers/test
+     */
+    testNetworkController: (
+      id: string,
+      data: TestNetworkControllerRequest,
+      params: RequestParams = {},
+    ) =>
+      this.request<TestNetworkControllerResponse, ErrorModel>({
+        path: `/workspaces/${id}/network-controllers/test`,
+        method: "POST",
+        body: data,
+        type: ContentType.Json,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * @description Adds an asset entered by hand from each finding (an unmanaged database, a cloud server, a domain). To manage one in Morche instead, add it in its own section: the finding is accepted by itself on the next look. Give `id` for one or `ids` for several; machines on a connected platform are skipped (they're in the inventory already).
      *
      * @tags Assets
      * @name TrackAssetDiscovery
-     * @summary List a finding as an asset without managing it
+     * @summary List findings as assets without managing them
      * @request POST:/workspaces/{id}/asset-discoveries/track
      */
     trackAssetDiscovery: (
@@ -27430,7 +28180,7 @@ export class Api<
       data: TrackAssetDiscoveryRequest,
       params: RequestParams = {},
     ) =>
-      this.request<Asset, ErrorModel>({
+      this.request<TrackAssetDiscoveryResponse, ErrorModel>({
         path: `/workspaces/${id}/asset-discoveries/track`,
         method: "POST",
         body: data,
@@ -27473,6 +28223,75 @@ export class Api<
     ) =>
       this.request<AssetNote, ErrorModel>({
         path: `/assets/${id}/notes/${note}`,
+        method: "PUT",
+        body: data,
+        type: ContentType.Json,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * @description A blank password keeps the saved one.
+     *
+     * @tags Assets
+     * @name UpdateNetworkController
+     * @summary Save a router or controller
+     * @request PUT:/workspaces/{id}/network-controllers/{controller}
+     */
+    updateNetworkController: (
+      id: string,
+      controller: string,
+      data: NetworkController,
+      params: RequestParams = {},
+    ) =>
+      this.request<NetworkDiscoverySetup, ErrorModel>({
+        path: `/workspaces/${id}/network-controllers/${controller}`,
+        method: "PUT",
+        body: data,
+        type: ContentType.Json,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Assets
+     * @name UpdateNetworkScan
+     * @summary Save a range
+     * @request PUT:/workspaces/{id}/network-scans/{scan}
+     */
+    updateNetworkScan: (
+      id: string,
+      scan: string,
+      data: NetworkScan,
+      params: RequestParams = {},
+    ) =>
+      this.request<NetworkDiscoverySetup, ErrorModel>({
+        path: `/workspaces/${id}/network-scans/${scan}`,
+        method: "PUT",
+        body: data,
+        type: ContentType.Json,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * @description A blank secret keeps the saved one.
+     *
+     * @tags Assets
+     * @name UpdateSnmpCredential
+     * @summary Save an SNMP login
+     * @request PUT:/workspaces/{id}/snmp-credentials/{cred}
+     */
+    updateSnmpCredential: (
+      id: string,
+      cred: string,
+      data: SNMPCredential,
+      params: RequestParams = {},
+    ) =>
+      this.request<NetworkDiscoverySetup, ErrorModel>({
+        path: `/workspaces/${id}/snmp-credentials/${cred}`,
         method: "PUT",
         body: data,
         type: ContentType.Json,

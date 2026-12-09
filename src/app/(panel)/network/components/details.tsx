@@ -126,6 +126,7 @@ function describe(map: NetworkMap, selection: Selection, onSelect: Select) {
       body: <NetworkDetails map={map} network={network} onSelect={onSelect} />,
     }
   }
+  if (selection.kind !== "link") return null
   const from = findServer(map, selection.from)
   const to = findServer(map, selection.to)
   if (!from || !to) return null

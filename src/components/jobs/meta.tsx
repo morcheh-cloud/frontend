@@ -93,6 +93,7 @@ const icons: Record<string, LucideIcon> = {
   "software-run": LayoutGrid,
   "software-scan": FolderSearch,
   "asset-discovery": PackageSearch,
+  "network-tools-install": PackageSearch,
   "package-action": Package,
   "package-refresh": ListRestart,
   "docker-pull": CloudDownload,
@@ -301,6 +302,7 @@ export function placeHref(job: Job) {
     return `/applications/runs/${t.run_id}`
   }
   if (job.kind === "asset-discovery") return "/assets/discovery"
+  if (job.kind === "network-tools-install") return "/assets/discovery/network"
   if (job.kind === "software-scan") {
     return t?.server_id
       ? `/servers/${t.server_id}/applications`
@@ -343,6 +345,7 @@ export function placeLabel(job: Job) {
     return job.kind === "log-compact" ? "Open logs" : "Open files"
   if (job.kind === "software-scan") return "Open applications"
   if (job.kind === "asset-discovery") return "Open discovery"
+  if (job.kind === "network-tools-install") return "Open network discovery"
   if (job.kind.startsWith("proxy-")) return "Open proxy"
   if (job.kind.startsWith("package-")) return "Open packages"
   if (
