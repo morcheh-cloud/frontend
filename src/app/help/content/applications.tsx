@@ -191,6 +191,15 @@ export const applications: GuideSection[] = [
           server's output shows live; one that already has Docker installed from
           the distro keeps it.
         </Example>
+        <Tip>
+          Where Docker's repository is blocked (servers in Iran, for example),
+          set <UI>Install from</UI> to <UI>Distribution packages</UI> (the
+          distro's <C>docker.io</C>) or give a{" "}
+          <UI>Mirror of Docker's repository</UI>. <UI>Automatic</UI> tries
+          Docker's repository and falls back to the distro's packages by itself.
+          If another package manager is busy (unattended-upgrades on a new
+          server), the install waits for it, up to 15 minutes.
+        </Tip>
         <P>
           <UI>Options</UI> holds <UI>Servers at a time</UI> and{" "}
           <UI>Keep going when one server fails</UI> when you install on several.
